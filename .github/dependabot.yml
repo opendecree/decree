@@ -97,6 +97,11 @@ updates:
       # Pin go directive at 1.24 floor.
       - dependency-name: "go"
         versions: [">=1.25"]
+      # x/text 0.35+ requires go 1.25. This also stops the security update for
+      # CVE-2026-56852, whose package (unicode/norm) neither module compiles in.
+      # CI fails if a vulnerable function is ever called.
+      - dependency-name: "golang.org/x/text"
+        versions: [">=0.35.0"]
 
   # ── Tier: 1.22-floor (SDK core: configclient, adminclient, configwatcher) ─
   # Consumer-facing SDK modules; must stay installable with go 1.22 toolchains.
@@ -133,6 +138,24 @@ updates:
         versions: [">=1.42.0"]
       - dependency-name: "github.com/grpc-ecosystem/grpc-gateway/v2"
         versions: [">=2.29.0"]
+
+  # ── Security updates only: viper adapter (go 1.22) ──────────────────────
+  # The limit of 0 turns off version updates; this entry only exists for its
+  # ignore rule, which also applies to security updates.
+  - package-ecosystem: gomod
+    directory: /sdk/contrib/viper
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    labels:
+      - dependencies
+      - ci
+    ignore:
+      # x/text 0.23+ requires go 1.23. CVE-2026-56852 is fixed in 0.39, which
+      # requires go 1.25. The adapter does not call the vulnerable function, and
+      # CI fails if that changes.
+      - dependency-name: "golang.org/x/text"
+        versions: [">=0.23.0"]
 
   # ── GitHub Actions ────────────────────────────────────────────────────────
   - package-ecosystem: github-actions
