@@ -1,8 +1,6 @@
 module github.com/opendecree/decree/sdk/tools
 
-go 1.24.0
-
-toolchain go1.24.5
+go 1.25.0
 
 require (
 	github.com/opendecree/decree/sdk/adminclient v0.12.0-alpha.5
@@ -13,7 +11,7 @@ require (
 require (
 	github.com/kr/pretty v0.3.1 // indirect
 	github.com/opendecree/decree/sdk/retry v0.12.0-alpha.5 // indirect
-	golang.org/x/text v0.14.0 // indirect
+	golang.org/x/text v0.39.0 // indirect
 	gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c // indirect
 )
 
