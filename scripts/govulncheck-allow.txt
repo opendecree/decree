@@ -1,0 +1,21 @@
+# Known vulnerabilities that govulncheck-all.sh accepts, one per line:
+#   <module directory> <vulnerability ID>
+# Give the reason in a comment, and remove entries once they are fixed.
+
+# golang.org/x/net HTTP/2. The fixes (0.60 and 0.64) need Go 1.26, and these
+# modules keep a Go 1.25 floor for SDK and CLI users. See ADR-006.
+api GO-2026-6603
+api GO-2026-6611
+api GO-2026-6612
+api GO-2026-6617
+api GO-2026-7052
+cmd/decree GO-2026-6603
+cmd/decree GO-2026-6611
+cmd/decree GO-2026-6612
+cmd/decree GO-2026-6617
+cmd/decree GO-2026-7052
+sdk/grpctransport GO-2026-6603
+sdk/grpctransport GO-2026-6611
+sdk/grpctransport GO-2026-6612
+sdk/grpctransport GO-2026-6617
+sdk/grpctransport GO-2026-7052

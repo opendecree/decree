@@ -65,6 +65,7 @@ updates:
         versions: [">=1.85.0"]
       # x/net 0.59+ requires go 1.26. Known HTTP/2 vulns are only fixed in
       # 0.60 and 0.64, so this floor leaves them open until it moves to 1.26.
+      # Remove them from scripts/govulncheck-allow.txt at that point.
       - dependency-name: "golang.org/x/net"
         versions: [">=0.59.0"]
       # goose 3.28+ requires go 1.26.
