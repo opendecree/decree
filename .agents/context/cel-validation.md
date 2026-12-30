@@ -33,7 +33,7 @@ Two adjacent issues handle the rest of the gap: #77 (validation webhooks) for ex
 
 ## Decision
 
-Adopt **Common Expression Language** ([cel-spec](https://github.com/google/cel-spec), [cel-go](https://github.com/google/cel-go)) for cross-field validation. Schema authors declare CEL expressions on the schema; server compiles + lints them at `ImportSchema` time and evaluates them on every config write.
+Adopt **Common Expression Language** ([cel-spec](https://github.com/google/cel-spec), [cel-go](https://github.com/cel-expr/cel-go)) for cross-field validation. Schema authors declare CEL expressions on the schema; server compiles + lints them at `ImportSchema` time and evaluates them on every config write.
 
 ## Prior art survey
 
@@ -218,7 +218,7 @@ Rule 3's type matching was originally specced to ride on a **typed CEL env** (`c
 | Resource limits | `cel.CostLimit(N)`, `cel.InterruptCheckFrequency(N)` — per-rule guards. `DECREE_CEL_AGGREGATE_COST_CAP` (default 1 000 000) caps summed cost across all rules per write; aborts early and increments `validation.cel_aggregate_cost_cap_exceeded_total` (per-tenant). |
 | Compile/eval split | Yes. Compile once at `ImportSchema`, cache `cel.Program`, evaluate per write. `OptTrackCost` enabled on every program so aggregate cost is tracked at zero per-call overhead on non-cap paths. |
 | Performance | Single-rule eval is microseconds. Full per-write cost = O(rules × cost-per-rule). Per-rule cap: `DECREE_CEL_COST_LIMIT` (default 100 000). Aggregate cap: `DECREE_CEL_AGGREGATE_COST_CAP` (default 1 000 000). |
-| Vanilla principle | Single dependency (`github.com/google/cel-go`). One transitive (cel-spec proto). Acceptable. |
+| Vanilla principle | Single dependency (`cel.dev/cel-go`). One transitive (cel-spec proto). Acceptable. |
 
 No competing options worth evaluating: `expr-lang/expr` lacks the spec/governance, and embedding a JS engine fails the vanilla bar.
 
@@ -342,7 +342,7 @@ Open issue #76 retitled as the umbrella; subtasks open as Phase 1/2/3 issues.
 
 ### Engine + spec
 - CEL spec: https://github.com/google/cel-spec
-- cel-go: https://github.com/google/cel-go
+- cel-go: https://github.com/cel-expr/cel-go
 
 ### Prior art
 - Kubernetes CRD validation rules: https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/#validation-rules

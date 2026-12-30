@@ -11,7 +11,7 @@
 package cel
 
 import (
-	"github.com/google/cel-go/cel"
+	"cel.dev/cel-go/cel"
 
 	pb "github.com/opendecree/decree/api/centralconfig/v1"
 )
