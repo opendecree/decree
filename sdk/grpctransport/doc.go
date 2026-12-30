@@ -11,5 +11,6 @@
 // AuditTransport, ServerTransport, AdminConfigTransport) are available for
 // custom wiring.
 //
-// This module pins Go 1.24 because google.golang.org/grpc does.
+// This module requires Go 1.25 because patched releases of
+// google.golang.org/grpc do.
 package grpctransport

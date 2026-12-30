@@ -51,7 +51,7 @@ body:
     id: go-version
     attributes:
       label: Go version
-      placeholder: e.g., 1.24
+      placeholder: e.g., 1.25
   - type: input
     id: os
     attributes:

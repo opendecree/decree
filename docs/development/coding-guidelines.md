@@ -43,9 +43,10 @@ sync primitives, and testing in SDK modules — the standard library is the answ
 
 | Module | Minimum Go |
 |--------|-----------|
-| Server (root module) | 1.25 |
-| CLI (`cmd/decree`) | 1.24 |
-| `api`, `sdk/grpctransport`, `sdk/tools` | 1.24 |
+| Server (root module) | 1.26 |
+| CLI (`cmd/decree`) | 1.25 |
+| `api`, `sdk/grpctransport` | 1.25 |
+| `sdk/tools`, `contrib/decree-docs` | 1.24 |
 | SDK core (`configclient`, `adminclient`, `configwatcher`) | 1.22 |
 
 Write SDK core code against the 1.22 feature set. Do not use language or stdlib additions

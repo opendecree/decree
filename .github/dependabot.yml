@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # ── Tier: server (go 1.25) ───────────────────────────────────────────────
+  # ── Tier: server (go 1.26) ───────────────────────────────────────────────
   # Root module, e2e, and examples run on our build environment; no floor cap.
   - package-ecosystem: gomod
     directories:
@@ -27,15 +27,55 @@ updates:
           - minor
           - patch
 
-  # ── Tier: 1.24-floor (api, CLI, grpctransport, tools, decree-docs) ──────
-  # Must not cross go 1.25. Ignore any dep that forces the go directive above
-  # 1.24, including otel ≥ 1.42 (requires go 1.25) and grpc-gateway ≥ 2.29.
+  # ── Tier: 1.25-floor (api, CLI, grpctransport) ──────────────────────────
+  # Must not cross go 1.26. Each cap below is the first release that needs it,
+  # so raise the caps together with the floor.
   - package-ecosystem: gomod
     directories:
       - /api
       - /cmd/decree
-      - /contrib/decree-docs
       - /sdk/grpctransport
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - ci
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # Pin go directive at 1.25 floor.
+      - dependency-name: "go"
+        versions: [">=1.26"]
+      # otel 1.47+ requires go 1.26.
+      - dependency-name: "go.opentelemetry.io/otel"
+        versions: [">=1.47.0"]
+      - dependency-name: "go.opentelemetry.io/otel/sdk"
+        versions: [">=1.47.0"]
+      - dependency-name: "go.opentelemetry.io/otel/sdk/metric"
+        versions: [">=1.47.0"]
+      # grpc-gateway 2.31+ requires go 1.26.
+      - dependency-name: "github.com/grpc-ecosystem/grpc-gateway/v2"
+        versions: [">=2.31.0"]
+      # grpc 1.85+ requires go 1.26.
+      - dependency-name: "google.golang.org/grpc"
+        versions: [">=1.85.0"]
+      # x/net 0.59+ requires go 1.26. Known HTTP/2 vulns are only fixed in
+      # 0.60 and 0.64, so this floor leaves them open until it moves to 1.26.
+      - dependency-name: "golang.org/x/net"
+        versions: [">=0.59.0"]
+      # goose 3.28+ requires go 1.26.
+      - dependency-name: "github.com/pressly/goose/v3"
+        versions: [">=3.28.0"]
+
+  # ── Tier: 1.24-floor (tools, decree-docs) ───────────────────────────────
+  # Must not cross go 1.25. Neither module depends on api or grpctransport.
+  - package-ecosystem: gomod
+    directories:
+      - /contrib/decree-docs
       - /sdk/tools
     schedule:
       interval: weekly
@@ -52,29 +92,6 @@ updates:
       # Pin go directive at 1.24 floor.
       - dependency-name: "go"
         versions: [">=1.25"]
-      # otel 1.42+ requires go 1.25; hold at 1.41.x until we raise the floor.
-      - dependency-name: "go.opentelemetry.io/otel"
-        versions: [">=1.42.0"]
-      - dependency-name: "go.opentelemetry.io/otel/sdk"
-        versions: [">=1.42.0"]
-      - dependency-name: "go.opentelemetry.io/otel/sdk/metric"
-        versions: [">=1.42.0"]
-      - dependency-name: "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
-        versions: [">=1.42.0"]
-      - dependency-name: "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
-        versions: [">=1.42.0"]
-      # grpc-gateway 2.29+ also requires go 1.25.
-      - dependency-name: "github.com/grpc-ecosystem/grpc-gateway/v2"
-        versions: [">=2.29.0"]
-      # grpc 1.81+ requires go 1.25.
-      - dependency-name: "google.golang.org/grpc"
-        versions: [">=1.81.0"]
-      # x/net 0.51+ requires go 1.25.
-      - dependency-name: "golang.org/x/net"
-        versions: [">=0.51.0"]
-      # goose 3.28+ requires go 1.26.
-      - dependency-name: "github.com/pressly/goose/v3"
-        versions: [">=3.28.0"]
 
   # ── Tier: 1.22-floor (SDK core: configclient, adminclient, configwatcher) ─
   # Consumer-facing SDK modules; must stay installable with go 1.22 toolchains.
