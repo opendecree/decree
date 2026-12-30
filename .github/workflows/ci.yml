@@ -23,7 +23,7 @@
 #     GITHUB_TOKEN isn't left in .git/config for later steps.
 #   - `deps-review` blocks PRs that add dependencies with known high-severity
 #     vulnerabilities.
-#   - `govulncheck` scans Go code for known vulnerabilities in imported packages.
+#   - `govulncheck` scans every Go module for known vulnerabilities in the code it calls.
 #
 # The check job aggregates all results for branch protection (skipped jobs allowed).
 #
@@ -96,6 +96,7 @@ jobs:
               - 'db/**'
               - 'build/**'
               - '.dockerignore'
+              - 'scripts/govulncheck-*'
               - 'Makefile'
               - 'docker-compose*.yml'
               - '.github/workflows/**'
@@ -616,8 +617,9 @@ jobs:
         with:
           fail-on-severity: high
 
-  # Scans imported Go packages (and reachable call sites) for known CVEs
-  # using the Go vulnerability database. Complements deps-review by also
+  # Scans every Go module (and reachable call sites) for known CVEs using the
+  # Go vulnerability database. Accepted findings are listed, with reasons, in
+  # scripts/govulncheck-allow.txt. Complements deps-review by also
   # catching vulnerabilities in transitive deps already on main.
   govulncheck:
     name: Go vuln scan
@@ -626,29 +628,32 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     permissions:
       contents: read
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      # No separate "Set up Go" step here: govulncheck-action sets up its own
-      # Go toolchain (with its own module cache restore) via go-version-input.
-      # A second explicit actions/setup-go step used to restore the same GHA
-      # cache key into the same GOMODCACHE dir, and the resulting tar extract
-      # collided with files the first restore had already written
-      # ("Cannot open: File exists"), failing this job on every PR.
-      - name: Run govulncheck
-        # golang/govulncheck-action@v1
-        uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f
+      - name: Set up Go
+        uses: actions/setup-go@v7
         with:
-          # Builds govulncheck (@latest needs Go >= 1.26) and is also the
-          # standard library that gets scanned, so an old patch release here
-          # fails every PR on already-fixed stdlib vulns. Dependabot does not
-          # track this value: bump it to the latest 1.26.x when that happens.
-          go-version-input: "1.26.12"
-          work-dir: .
+          # This is also the standard library that gets scanned, so an old
+          # patch release here fails every PR on already-fixed stdlib vulns.
+          # Dependabot does not track this value: bump it to the latest 1.26.x
+          # when that happens.
+          go-version: "1.26.12"
+          cache-dependency-path: "**/go.sum"
+
+      - name: Install govulncheck
+        # Dependabot does not track this version either.
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+      - name: Run govulncheck on every module
+        env:
+          # Scan with the Go version above, whatever a module's go.mod says.
+          GOTOOLCHAIN: local
+        run: ./scripts/govulncheck-all.sh
 
   # Validates every checked-in *.decree.schema.yaml and *.decree.config.yaml
   # against the v0.1.0 meta-schemas, and asserts every fixture under

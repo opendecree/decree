@@ -48,7 +48,7 @@ The table above records the original floors. The current ones are:
 | `sdk/tools/` | 1.24 | Unchanged; it no longer depends on `api` |
 | SDK core | 1.22 | Unchanged |
 
-Some x/net HTTP/2 fixes need Go 1.26, so the 1.25 modules stay on x/net 0.58 and keep those findings until their floor moves again.
+Some x/net HTTP/2 fixes need Go 1.26, so the 1.25 modules stay on x/net 0.58 and keep those findings until their floor moves again. They are listed in `scripts/govulncheck-allow.txt`, which CI uses to accept them.
 
 ## Consequences
 
