@@ -226,14 +226,14 @@ jobs:
       # preinstalled on the GitHub runner image, so install it explicitly.
       - name: Install Syft for SBOM generation
         # anchore/sbom-action/download-syft@v0.24.0
-        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56
 
       # GoReleaser shells out to cosign for its signing steps; it is no longer
       # preinstalled on the GitHub runner image, so install it explicitly to
       # keep binary/image signing from being silently skipped.
       - name: Install Cosign for signing
         # sigstore/cosign-installer@v3.10.1
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
 
       - name: Run goreleaser
         # goreleaser/goreleaser-action@v7
