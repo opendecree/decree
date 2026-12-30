@@ -108,6 +108,43 @@ func TestGetConfig_CacheMiss(t *testing.T) {
 	cache.AssertCalled(t, "Set", ctx, tenantID1, int32(3), mock.AnythingOfType("map[string]string"), mock.Anything)
 }
 
+// failingCache is a cache whose backend is down.
+type failingCache struct {
+	mockCache
+	negativeLookups int
+}
+
+func (c *failingCache) GetNegative(context.Context, string, int32) (bool, error) {
+	c.negativeLookups++
+	return false, errors.New("redis down")
+}
+
+func TestGetConfig_CacheUnavailable_ReadsFromDB(t *testing.T) {
+	svc, store, _, _ := newTestService()
+	down := &failingCache{}
+	svc.cache = down
+	ctx := auth.WithoutAuth(context.Background())
+
+	store.On("GetLatestConfigVersion", ctx, tenantID1).
+		Return(domain.ConfigVersion{Version: 3}, nil)
+	down.On("Get", ctx, tenantID1, int32(3)).
+		Return(nil, errors.New("redis down"))
+	store.On("GetFullConfigAtVersion", ctx, GetFullConfigAtVersionParams{TenantID: tenantID1, Version: 3}).
+		Return([]GetFullConfigAtVersionRow{
+			{FieldPath: "a.b", Value: strPtr("123")},
+		}, nil)
+	down.On("Set", ctx, tenantID1, int32(3), mock.AnythingOfType("map[string]string"), mock.Anything).
+		Return(errors.New("redis down"))
+	setupNoSensitiveFields(store)
+
+	resp, err := svc.GetConfig(ctx, &pb.GetConfigRequest{TenantId: tenantID1})
+
+	require.NoError(t, err)
+	require.Len(t, resp.Config.Values, 1)
+	assert.Equal(t, "a.b", resp.Config.Values[0].FieldPath)
+	assert.Zero(t, down.negativeLookups, "a failed cache must not be asked again")
+}
+
 func TestGetConfig_IncludeDescriptions_BypassesCache(t *testing.T) {
 	svc, store, cache, _ := newTestService()
 	ctx := auth.WithoutAuth(context.Background())

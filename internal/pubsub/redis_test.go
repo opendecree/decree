@@ -3,6 +3,7 @@ package pubsub
 import (
 	"context"
 	"log/slog"
+	"net"
 	"os"
 	"testing"
 	"time"
@@ -195,4 +196,24 @@ func TestRedisPubSub_DuplicateDeliverySemantics(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 		// Good: no duplicate.
 	}
+}
+
+func TestRedisSubscriber_Subscribe_UnresponsiveServer(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	client := redis.NewClient(&redis.Options{
+		Addr:          ln.Addr().String(),
+		ReadTimeout:   100 * time.Millisecond,
+		DialerRetries: 1,
+		MaxRetries:    -1,
+	})
+	t.Cleanup(func() { _ = client.Close() })
+	sub := NewRedisSubscriber(client, discardLogger)
+
+	start := time.Now()
+	_, _, err = sub.Subscribe(context.Background(), "t1")
+
+	require.Error(t, err)
+	assert.Less(t, time.Since(start), 2*subscribeTimeout)
 }

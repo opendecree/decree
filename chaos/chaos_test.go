@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"sync"
 	"testing"
 	"time"
 
@@ -88,14 +89,18 @@ func newRawConfigClient(conn *grpc.ClientConn) pb.ConfigServiceClient {
 
 // --- Container control (docker CLI, zero new deps) ---
 
-func containerPause(t testing.TB, name string) {
+// containerPause freezes a container and returns a function that resumes it.
+// The container is also resumed when the test ends, if it is still paused;
+// Docker rejects unpausing a running container, so this happens only once.
+func containerPause(t testing.TB, name string) (resume func()) {
 	t.Helper()
 	runDocker(t, "pause", name)
-}
-
-func containerUnpause(t testing.TB, name string) {
-	t.Helper()
-	runDocker(t, "unpause", name)
+	var once sync.Once
+	resume = func() {
+		once.Do(func() { runDocker(t, "unpause", name) })
+	}
+	t.Cleanup(resume)
+	return resume
 }
 
 func containerStop(t testing.TB, name string) {
