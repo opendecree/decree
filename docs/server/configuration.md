@@ -16,7 +16,7 @@ OpenDecree is configured entirely through environment variables. No config files
 | `DB_MAX_CONN_LIFETIME` | Maximum wall-clock age of a connection before it is closed and replaced. Format: Go duration (e.g., `30m`, `1h`). Rotates connections away from a failover. | `30m` | No |
 | `DB_MAX_CONN_IDLE_TIME` | Maximum time a connection may sit idle before being closed. Format: Go duration (e.g., `10m`). Reduces idle load on the database server. | `10m` | No |
 | `DB_HEALTH_CHECK_PERIOD` | How often the pool pings idle connections to verify they are still alive. Format: Go duration (e.g., `1m`). | `1m` | No |
-| `REDIS_URL` | Redis connection string. Used for config caching and real-time change propagation (pub/sub). Format: `redis://host:6379` | -- | Yes (postgres mode) |
+| `REDIS_URL` | Redis connection string. Used for config caching and real-time change propagation (pub/sub). Format: `redis://host:6379`. Commands time out after 500 ms and are retried once; if Redis is still unavailable, config reads fall back to the database and writes continue without the cache and change events. Override with URL parameters, for example `?read_timeout=2s&max_retries=2`. | -- | Yes (postgres mode) |
 | `ENABLE_SERVICES` | Comma-separated list of services to enable. Valid values: `schema`, `config`, `audit`. | `schema,config,audit` | No |
 | `LOG_LEVEL` | Log verbosity. One of: `debug`, `info`, `warn`, `error`. Logs are JSON-formatted to stdout. | `info` | No |
 | `USAGE_TRACKING_ENABLED` | Enable automatic recording of config field reads (`GetField`, `GetConfig`, `GetFields`). Set to `false` to disable. | `true` | No |

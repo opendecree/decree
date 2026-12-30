@@ -250,7 +250,10 @@ func (s *Service) GetConfig(ctx context.Context, req *pb.GetConfigRequest) (*pb.
 
 	if !req.IncludeDescriptions {
 		// Positive cache.
-		if cached, err := s.cache.Get(ctx, tenantID, version); err == nil && cached != nil {
+		cached, cacheErr := s.cache.Get(ctx, tenantID, version)
+		if cacheErr != nil {
+			s.logger.WarnContext(ctx, "cache unavailable, reading from database", "error", cacheErr)
+		} else if cached != nil {
 			s.cacheMetrics.Hit(ctx)
 			values := make([]*pb.ConfigValue, 0, len(cached))
 			paths := make([]string, 0, len(cached))
@@ -268,12 +271,15 @@ func (s *Service) GetConfig(ctx context.Context, req *pb.GetConfigRequest) (*pb.
 				Config: &pb.Config{TenantId: tenantID, Version: version, Values: values},
 			}, nil
 		}
-		// Negative cache: tenant has no config at this version.
-		if neg, _ := s.cache.GetNegative(ctx, tenantID, version); neg {
-			s.cacheMetrics.NegativeHit(ctx)
-			return &pb.GetConfigResponse{
-				Config: &pb.Config{TenantId: tenantID, Version: version},
-			}, nil
+		// Negative cache: tenant has no config at this version. Skipped when the
+		// cache just failed, so that an outage costs one timeout here, not two.
+		if cacheErr == nil {
+			if neg, _ := s.cache.GetNegative(ctx, tenantID, version); neg {
+				s.cacheMetrics.NegativeHit(ctx)
+				return &pb.GetConfigResponse{
+					Config: &pb.Config{TenantId: tenantID, Version: version},
+				}, nil
+			}
 		}
 		s.cacheMetrics.Miss(ctx)
 

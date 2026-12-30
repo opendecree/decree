@@ -401,3 +401,50 @@ func TestRedisIdempotencyCache_DifferentKeysAreIndependent(t *testing.T) {
 	assert.True(t, a)
 	assert.True(t, b)
 }
+
+// retryOnceHook sends the first SET twice, as the client does when Redis applies
+// a command but its reply arrives after the read timeout.
+type retryOnceHook struct{ done bool }
+
+func (h *retryOnceHook) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (h *retryOnceHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+
+func (h *retryOnceHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if cmd.Name() == "set" && !h.done {
+			h.done = true
+			_ = next(ctx, cmd)
+		}
+		return next(ctx, cmd)
+	}
+}
+
+func TestRedisIdempotencyCache_RetriedClaimIsStillFirst(t *testing.T) {
+	c, _ := newTestRedisIdempotencyCache(t)
+	hook := &retryOnceHook{}
+	c.client.AddHook(hook)
+	ctx := context.Background()
+
+	first, err := c.Claim(ctx, "k1", time.Minute)
+	require.NoError(t, err)
+	require.True(t, hook.done, "the claim must have been retried")
+	assert.True(t, first, "our own retry must not count as a duplicate")
+
+	second, err := c.Claim(ctx, "k1", time.Minute)
+	require.NoError(t, err)
+	assert.False(t, second)
+}
+
+func TestRedisIdempotencyCache_ClaimOwnerLookupError(t *testing.T) {
+	c, mr := newTestRedisIdempotencyCache(t)
+	// SET NX leaves a non-string key alone, and GET then fails with WRONGTYPE.
+	_, err := mr.Lpush("idem:k1", "x")
+	require.NoError(t, err)
+
+	first, err := c.Claim(context.Background(), "k1", time.Minute)
+	require.Error(t, err)
+	assert.False(t, first)
+}

@@ -37,8 +37,7 @@ func TestDBOutage_MidFlight(t *testing.T) {
 	require.NoError(t, noVer(cfg.Set(ctx, tenantID, "chaos.field0", "before-outage")))
 
 	// Pause postgres — simulates a network partition (no TCP RST, just freeze).
-	containerPause(t, postgresContainer())
-	t.Cleanup(func() { containerUnpause(t, postgresContainer()) })
+	resume := containerPause(t, postgresContainer())
 
 	// Write operations must fail with a valid gRPC status code (not raw EOF/reset).
 	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -54,7 +53,7 @@ func TestDBOutage_MidFlight(t *testing.T) {
 		"unexpected error code %v: %v", st.Code(), st.Message())
 
 	// Unpause postgres.
-	containerUnpause(t, postgresContainer())
+	resume()
 
 	// Server (pgxpool) must reconnect and serve writes again within 30s.
 	eventually(t, 30*time.Second, func() bool {
