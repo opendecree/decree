@@ -5,7 +5,7 @@ This guide walks you through setting up OpenDecree, creating your first schema a
 ## Prerequisites
 
 - Docker and Docker Compose
-- Go 1.24+ (for the SDK and CLI)
+- Go 1.25+ (for the SDK and CLI)
 
 ## 1. Start the service
 

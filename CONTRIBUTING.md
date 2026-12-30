@@ -4,7 +4,7 @@ Thank you for your interest in contributing! This guide covers how to set up you
 
 ## Prerequisites
 
-- **Go** (1.24+)
+- **Go** (1.26+)
 - **Docker** and **Docker Compose**
 - **Make**
 

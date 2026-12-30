@@ -1,7 +1,7 @@
 # ADR-006: Go Module Split (8 Modules)
 
 **Date:** 2026-06-05
-**Status:** Accepted
+**Status:** Accepted (Go versions amended 2026-12-30, see below)
 **Deciders:** OpenDecree maintainers
 
 ## Context
@@ -36,6 +36,19 @@ The repository is split into 8 Go modules with a tiered Go version policy:
 A `go.work` workspace file ties all modules together for local development and is **not committed to git** (gitignored), so consumers never see it.
 
 During development, inter-module dependencies use `replace` directives in each module's `go.mod` to point at the local worktree. Published versions use normal module paths and semantic version tags.
+
+### Amendment (2026-12-30): Go version floors
+
+The table above records the original floors. The current ones are:
+
+| Modules | Go version | Why |
+|---------|------------|-----|
+| Server (root) | 1.26 | Raised earlier by its dependencies |
+| `api/`, `cmd/decree/`, `sdk/grpctransport/` | 1.25 | Fixes for known vulnerabilities in gRPC, grpc-gateway and x/net are only released for Go 1.25 and later |
+| `sdk/tools/` | 1.24 | Unchanged; it no longer depends on `api` |
+| SDK core | 1.22 | Unchanged |
+
+Some x/net HTTP/2 fixes need Go 1.26, so the 1.25 modules stay on x/net 0.58 and keep those findings until their floor moves again.
 
 ## Consequences
 
