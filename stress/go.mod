@@ -22,7 +22,7 @@ require (
 
 require (
 	github.com/davecgh/go-spew v1.1.1 // indirect
-	github.com/grpc-ecosystem/grpc-gateway/v2 v2.28.0 // indirect
+	github.com/grpc-ecosystem/grpc-gateway/v2 v2.29.0 // indirect
 	github.com/kr/text v0.2.0 // indirect
 	github.com/opendecree/decree/api v0.12.0-alpha.5 // indirect
 	github.com/opendecree/decree/sdk/configwatcher v0.12.0-alpha.5 // indirect
