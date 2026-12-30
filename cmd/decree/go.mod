@@ -10,7 +10,7 @@ require (
 	github.com/opendecree/decree/sdk/tools v0.12.0-alpha.5
 	github.com/pressly/goose/v3 v3.27.3
 	github.com/spf13/cobra v1.10.2
-	google.golang.org/grpc v1.83.2
+	google.golang.org/grpc v1.84.1
 	gopkg.in/yaml.v3 v3.0.1
 )
 
