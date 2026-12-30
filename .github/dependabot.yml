@@ -1,11 +1,15 @@
 version: 2
 updates:
   # ── Tier: server (go 1.26) ───────────────────────────────────────────────
-  # Root module, e2e, and examples run on our build environment; no floor cap.
+  # Root module, test suites, and examples run on our build environment; no
+  # floor cap. stress and chaos build against ./api and ./sdk/grpctransport, so
+  # they break if their grpc falls behind the 1.25 tier below.
   - package-ecosystem: gomod
     directories:
       - /
       - /e2e
+      - /stress
+      - /chaos
       - /examples/quickstart
       - /examples/setup
       - /examples/schema-lifecycle
