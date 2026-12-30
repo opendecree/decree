@@ -17,8 +17,8 @@ import (
 )
 
 // TestRedisOutage_CacheFallback pauses Redis and asserts that:
-//   - GetAll falls back to the DB (service.go:221: cache miss on error → store read)
-//   - SetField succeeds (DB write; cache.Set failure is warn-only at service.go:274)
+//   - GetAll falls back to the DB (cache error → store read)
+//   - SetField succeeds (DB write; cache failures are warn-only)
 func TestRedisOutage_CacheFallback(t *testing.T) {
 	conn := dial(t)
 	admin := newAdminClient(conn)
@@ -34,8 +34,7 @@ func TestRedisOutage_CacheFallback(t *testing.T) {
 	require.NoError(t, noVer(cfg.Set(ctx, tenantID, "chaos.field0", "seeded")))
 
 	// Pause Redis.
-	containerPause(t, redisContainer())
-	t.Cleanup(func() { containerUnpause(t, redisContainer()) })
+	resume := containerPause(t, redisContainer())
 
 	// GetAll must return the seeded value via DB fallback (cache returns error → store read).
 	readCtx, readCancel := context.WithTimeout(ctx, 10*time.Second)
@@ -58,11 +57,11 @@ func TestRedisOutage_CacheFallback(t *testing.T) {
 	assert.Equal(t, "written-during-outage", vals["chaos.field0"])
 
 	// Unpause Redis — subsequent requests use cache again (transparent to caller).
-	containerUnpause(t, redisContainer())
+	resume()
 }
 
 // TestRedisOutage_PubSubDegraded pauses Redis and asserts that:
-//   - Subscribe returns codes.Internal (subscriber.Subscribe fails; service.go:818)
+//   - Subscribe returns codes.Internal (subscriber.Subscribe fails)
 //   - The server does not crash (SetField still works)
 //   - Subscribe recovers after Redis comes back
 func TestRedisOutage_PubSubDegraded(t *testing.T) {
@@ -80,10 +79,9 @@ func TestRedisOutage_PubSubDegraded(t *testing.T) {
 	configSvc := newRawConfigClient(rawConn)
 
 	// Pause Redis.
-	containerPause(t, redisContainer())
-	t.Cleanup(func() { containerUnpause(t, redisContainer()) })
+	resume := containerPause(t, redisContainer())
 
-	// Subscribe must fail with codes.Internal (Redis Subscribe times out at service.go:816-818).
+	// Subscribe must fail with codes.Internal (the subscription is never confirmed).
 	subCtx, subCancel := context.WithTimeout(
 		metadata.NewOutgoingContext(ctx, metadata.Pairs(
 			"x-subject", "chaos-test",
@@ -112,7 +110,7 @@ func TestRedisOutage_PubSubDegraded(t *testing.T) {
 		"SetField must work while Redis is paused (publish failure is warn-only)")
 
 	// Unpause Redis.
-	containerUnpause(t, redisContainer())
+	resume()
 
 	// Subscribe must recover: attempt succeeds (no codes.Internal) within 15s.
 	// A Canceled code is acceptable — it means Redis subscribed successfully and

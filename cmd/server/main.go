@@ -125,6 +125,7 @@ func run() int {
 			logger.ErrorContext(ctx, "failed to parse redis url", "error", err)
 			return 1
 		}
+		applyRedisDefaults(redisOpts)
 
 		// Connect to PostgreSQL and Redis in parallel — independent backends,
 		// each blocking on network I/O. First failure cancels the other.

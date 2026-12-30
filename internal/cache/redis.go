@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"time"
@@ -128,9 +129,20 @@ func NewRedisIdempotencyCache(client *redis.Client) *RedisIdempotencyCache {
 }
 
 func (c *RedisIdempotencyCache) Claim(ctx context.Context, key string, ttl time.Duration) (bool, error) {
-	ok, err := c.client.SetNX(ctx, c.prefix+key, 1, ttl).Result()
+	// The client retries after a timeout, even when Redis already applied the
+	// first attempt. A token tells our own claim apart from an earlier request's;
+	// without it, the retry would look like a duplicate and drop the write.
+	token := rand.Text()
+	ok, err := c.client.SetNX(ctx, c.prefix+key, token, ttl).Result()
 	if err != nil {
 		return false, fmt.Errorf("idempotency claim: %w", err)
 	}
-	return ok, nil
+	if ok {
+		return true, nil
+	}
+	holder, err := c.client.Get(ctx, c.prefix+key).Result()
+	if err != nil && !errors.Is(err, redis.Nil) {
+		return false, fmt.Errorf("idempotency claim owner: %w", err)
+	}
+	return holder == token, nil
 }

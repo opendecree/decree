@@ -8,11 +8,15 @@ import (
 	"io"
 	"log/slog"
 	"sync/atomic"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
 
 const channelPrefix = "configchange:"
+
+// subscribeTimeout bounds the wait for Redis to confirm a subscription.
+const subscribeTimeout = 2 * time.Second
 
 // newEventID returns a random UUID v4 string.
 func newEventID() string {
@@ -77,8 +81,10 @@ func (s *RedisSubscriber) Subscribe(ctx context.Context, tenantID string) (<-cha
 	channel := channelPrefix + tenantID
 	sub := s.client.Subscribe(ctx, channel)
 
-	// Verify subscription is active.
-	if _, err := sub.Receive(ctx); err != nil {
+	// Verify subscription is active. Receive would wait forever on a Redis that
+	// accepts the connection but never answers.
+	if _, err := sub.ReceiveTimeout(ctx, subscribeTimeout); err != nil {
+		_ = sub.Close()
 		return nil, nil, fmt.Errorf("redis subscribe: %w", err)
 	}
 
