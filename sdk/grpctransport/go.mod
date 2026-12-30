@@ -7,7 +7,7 @@ require (
 	github.com/opendecree/decree/sdk/adminclient v0.12.0-alpha.5
 	github.com/opendecree/decree/sdk/configclient v0.12.0-alpha.5
 	github.com/opendecree/decree/sdk/configwatcher v0.12.0-alpha.5
-	google.golang.org/grpc v1.83.2
+	google.golang.org/grpc v1.84.1
 	google.golang.org/protobuf v1.36.12
 )
 
