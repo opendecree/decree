@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/google/cel-go/cel"
+	"cel.dev/cel-go/cel"
 	"go.opentelemetry.io/otel/metric"
 
 	pb "github.com/opendecree/decree/api/centralconfig/v1"

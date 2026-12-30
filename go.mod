@@ -3,12 +3,12 @@ module github.com/opendecree/decree
 go 1.26.0
 
 require (
+	cel.dev/cel-go v0.33.5
 	github.com/MicahParks/keyfunc/v3 v3.8.2
 	github.com/alicebob/miniredis/v2 v2.39.0
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/exaring/otelpgx v0.12.0
 	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/google/cel-go v0.31.0
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/opendecree/decree/api v0.12.0-alpha.5
