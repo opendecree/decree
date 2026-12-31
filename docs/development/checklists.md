@@ -65,8 +65,9 @@ tagged commit only — `main` is never changed. Follow ADR-007's "Release
 procedure" exactly; the outline:
 
 1. Merge the require-version-bump PR (every intra-repo `require` → new version;
-   README/docs install commands pinned to the new version). `main` keeps its
-   `replace` directives.
+   README/docs install commands pinned to the new version; `appVersion` in
+   `deploy/helm/decree/Chart.yaml`, which picks the image a default install pulls).
+   `main` keeps its `replace` directives.
 2. On the release commit: `./scripts/release/strip-replaces.sh strip`.
 3. Tag **leaf-first**, in the order below, tidying each module
    (`strip-replaces.sh tidy <module>`) and pushing it before the next so its

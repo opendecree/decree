@@ -9,7 +9,7 @@ Run with in-memory storage — zero external dependencies:
 ```bash
 # go install names the server binary "server" after its directory; the canonical
 # name is decree-server, matching the release archives and Docker image.
-go install github.com/opendecree/decree/cmd/server@v0.12.0-alpha.5
+go install github.com/opendecree/decree/cmd/server@v0.12.0-alpha.6
 mv "$(go env GOPATH)/bin/server" "$(go env GOPATH)/bin/decree-server"
 
 # DECREE_GATEWAY_TRUSTED_PROXY=1 lets you send the x-subject and x-role headers

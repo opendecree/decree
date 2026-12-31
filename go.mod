@@ -11,7 +11,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.35.0
 	github.com/jackc/pgx/v5 v5.14.1
-	github.com/opendecree/decree/api v0.12.0-alpha.5
+	github.com/opendecree/decree/api v0.12.0-alpha.6
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/redis/go-redis/extra/redisotel/v9 v9.24.1
 	github.com/redis/go-redis/v9 v9.24.1

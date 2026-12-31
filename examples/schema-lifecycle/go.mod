@@ -3,16 +3,16 @@ module github.com/opendecree/decree/examples/schema-lifecycle
 go 1.26.0
 
 require (
-	github.com/opendecree/decree/sdk/adminclient v0.12.0-alpha.5
-	github.com/opendecree/decree/sdk/grpctransport v0.12.0-alpha.5
+	github.com/opendecree/decree/sdk/adminclient v0.12.0-alpha.6
+	github.com/opendecree/decree/sdk/grpctransport v0.12.0-alpha.6
 )
 
 require (
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.35.0 // indirect
-	github.com/opendecree/decree/api v0.12.0-alpha.5 // indirect
-	github.com/opendecree/decree/sdk/configclient v0.12.0-alpha.5 // indirect
-	github.com/opendecree/decree/sdk/configwatcher v0.12.0-alpha.5 // indirect
-	github.com/opendecree/decree/sdk/retry v0.12.0-alpha.5 // indirect
+	github.com/opendecree/decree/api v0.12.0-alpha.6 // indirect
+	github.com/opendecree/decree/sdk/configclient v0.12.0-alpha.6 // indirect
+	github.com/opendecree/decree/sdk/configwatcher v0.12.0-alpha.6 // indirect
+	github.com/opendecree/decree/sdk/retry v0.12.0-alpha.6 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
