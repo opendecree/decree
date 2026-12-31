@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/opendecree/decree/internal/audit"
 	"github.com/opendecree/decree/internal/pagination"
 	"github.com/opendecree/decree/internal/storage/domain"
 )
@@ -948,3 +949,80 @@ func TestMemoryStore_RunInTx_ClonesAllFields(t *testing.T) {
 
 // Verify MemoryStore implements Store at compile time.
 var _ Store = (*MemoryStore)(nil)
+
+func TestMemoryStore_WithMemoryAuditStore(t *testing.T) {
+	ctx := context.Background()
+	auditStore := audit.NewMemoryStore()
+	store := NewMemoryStore(WithMemoryAuditStore(auditStore))
+	path, value := "app.name", "locked"
+	entry := InsertAuditWriteLogParams{
+		TenantID: "t1", Actor: "admin", Action: "lock_field", ObjectKind: "lock",
+		FieldPath: &path, NewValue: &value,
+	}
+
+	// A rolled back transaction must not leave an entry behind.
+	errRollback := errors.New("rollback")
+	require.ErrorIs(t, store.RunInTx(ctx, func(tx Store) error {
+		require.NoError(t, tx.InsertAuditWriteLog(ctx, entry))
+		return errRollback
+	}), errRollback)
+	entries, err := auditStore.GetAuditWriteLogOrdered(ctx, "t1")
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+
+	// Each entry is sent once, even when more transactions follow.
+	for range 2 {
+		require.NoError(t, store.RunInTx(ctx, func(tx Store) error {
+			return tx.InsertAuditWriteLog(ctx, entry)
+		}))
+	}
+	entries, err = auditStore.GetAuditWriteLogOrdered(ctx, "t1")
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	assert.Equal(t, "admin", entries[0].Actor)
+	assert.Equal(t, "lock_field", entries[0].Action)
+	assert.Equal(t, "lock", entries[0].ObjectKind)
+	assert.Equal(t, &path, entries[0].FieldPath)
+	assert.Equal(t, &value, entries[0].NewValue)
+}
+
+func TestMemoryStore_WithMemoryConfigSeeder(t *testing.T) {
+	ctx := context.Background()
+	var seeded []SeedTenantConfigParams
+	var seedErr error
+	store := NewMemoryStore(WithMemoryConfigSeeder(func(_ context.Context, arg SeedTenantConfigParams) error {
+		seeded = append(seeded, arg)
+		return seedErr
+	}))
+	seed := SeedTenantConfigParams{
+		TenantID: "t1", Actor: "admin",
+		Values: map[string]SeedValue{"app.name": {Value: "decree", Checksum: "c1"}},
+	}
+	seedTx := func(schemaName string, after error) error {
+		return store.RunInTx(ctx, func(tx Store) error {
+			if _, err := tx.CreateSchema(ctx, CreateSchemaParams{Name: schemaName}); err != nil {
+				return err
+			}
+			if err := tx.SeedTenantConfig(ctx, seed); err != nil {
+				return err
+			}
+			return after
+		})
+	}
+
+	// A rolled back transaction must not seed anything.
+	errRollback := errors.New("rollback")
+	require.ErrorIs(t, seedTx("rolled-back", errRollback), errRollback)
+	assert.Empty(t, seeded)
+
+	// A committed one seeds once, even when another transaction follows.
+	require.NoError(t, seedTx("committed", nil))
+	require.NoError(t, store.RunInTx(ctx, func(Store) error { return nil }))
+	assert.Equal(t, []SeedTenantConfigParams{seed}, seeded)
+
+	// If seeding fails, the transaction is not committed.
+	seedErr = errors.New("seed failed")
+	require.ErrorIs(t, seedTx("seed-failed", nil), seedErr)
+	_, err := store.GetSchemaByName(ctx, "seed-failed")
+	assert.ErrorIs(t, err, domain.ErrNotFound)
+}
