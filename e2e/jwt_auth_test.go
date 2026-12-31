@@ -21,9 +21,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 
+	"github.com/opendecree/decree/sdk/adminclient"
 	"github.com/opendecree/decree/sdk/configclient"
 	"github.com/opendecree/decree/sdk/grpctransport"
 )
@@ -37,7 +36,7 @@ func TestJWTRoleActionMatrix(t *testing.T) {
 	}
 
 	issuer := newJWTIssuer(t)
-	conn := dialAddr(t, jwtServiceAddr())
+	conn := dialJWTService(t, issuer)
 	fx := bootstrapJWTMatrixFixture(t, issuer, conn, "jm1")
 	rpcs := allRPCs()
 
@@ -60,6 +59,8 @@ func TestJWTRoleActionMatrix(t *testing.T) {
 						assert.True(t, isAuthDenied(err),
 							"role=%s rpc=%s expected auth denial; got: %v",
 							role, spec.name, err)
+						assert.False(t, isUnauthenticated(err),
+							"role=%s rpc=%s: the token itself was not accepted", role, spec.name)
 					}
 				})
 			}
@@ -76,7 +77,7 @@ func TestJWTTenantAccessMatrix(t *testing.T) {
 	}
 
 	issuer := newJWTIssuer(t)
-	conn := dialAddr(t, jwtServiceAddr())
+	conn := dialJWTService(t, issuer)
 	rpcs := writeRPCs()
 
 	for _, spec := range rpcs {
@@ -104,6 +105,8 @@ func TestJWTTenantAccessMatrix(t *testing.T) {
 				err := spec.invoke(ctx, t, caller, targetFx.tenantID, targetFx.schemaID)
 				assert.True(t, isAuthDenied(err),
 					"out-of-scope JWT admin must be denied on %s; got: %v", spec.name, err)
+				assert.False(t, isUnauthenticated(err),
+					"%s: the token itself was not accepted", spec.name)
 			})
 		})
 	}
@@ -122,7 +125,7 @@ func TestJWTRotation(t *testing.T) {
 	}
 
 	issuer := newJWTIssuer(t)
-	conn := dialAddr(t, jwtServiceAddr())
+	conn := dialJWTService(t, issuer)
 	ctx := context.Background()
 
 	// Step 1: mint T1 with K1 and verify it works.
@@ -153,21 +156,20 @@ func TestJWTExpiredToken(t *testing.T) {
 	}
 
 	issuer := newJWTIssuer(t)
-	conn := dialAddr(t, jwtServiceAddr())
-
-	expiredToken := issuer.mustSignExpired(t, "superadmin")
-	c := jwtClientWithToken(t, conn, expiredToken)
+	conn := dialJWTService(t, issuer)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	_, err := c.admin.ListSchemas(ctx)
-	require.Error(t, err, "expired token must be rejected")
+	// The client also reports "unauthenticated" when it refuses to send a token
+	// at all, so first check that a valid one gets through on this connection.
+	valid := jwtClientWithToken(t, conn, issuer.mustSign(t, "superadmin"))
+	_, err := valid.admin.ListSchemas(ctx)
+	require.NoError(t, err, "valid token must be accepted")
 
-	st, ok := status.FromError(err)
-	require.True(t, ok, "error must be a gRPC status")
-	assert.Equal(t, codes.Unauthenticated, st.Code(),
-		"expired token must produce Unauthenticated, got %v", st.Code())
+	expired := jwtClientWithToken(t, conn, issuer.mustSignExpired(t, "superadmin"))
+	_, err = expired.admin.ListSchemas(ctx)
+	require.ErrorIs(t, err, adminclient.ErrUnauthenticated, "expired token must be rejected")
 }
 
 // TestJWTServerInfo verifies that the service-jwt reports jwt_auth=true.
@@ -176,8 +178,8 @@ func TestJWTServerInfo(t *testing.T) {
 		t.Skip("skip: SERVICE_JWT_ADDR not set — run via `make e2e-jwt`")
 	}
 
-	conn := dialAddr(t, jwtServiceAddr())
 	issuer := newJWTIssuer(t)
+	conn := dialJWTService(t, issuer)
 	sa := jwtScopedClients(t, issuer, conn, roleSuperadmin)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -183,7 +183,7 @@ func allRPCs() []rpcSpec {
 				// the role × action gate is what we are isolating here.
 				// For user, RequireAdminOrAbove fires before CheckTenantAccess.
 				tenant := mustCreateThrowawayTenant(ctx, t, c.bootstrapAdmin, "m1-dt", fx.schemaID)
-				caller := scopedClients(t, c.conn, c.role, tenant.ID)
+				caller := c.rescope(t, tenant.ID)
 				return caller.admin.DeleteTenant(ctx, tenant.ID)
 			},
 		},

@@ -5,8 +5,11 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -14,7 +17,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/credentials"
 
 	"github.com/opendecree/decree/sdk/adminclient"
 	"github.com/opendecree/decree/sdk/configclient"
@@ -35,13 +38,23 @@ func jwksServerAddr() string {
 	return "localhost:8090"
 }
 
-// dialAddr dials an explicit service address and registers cleanup.
-func dialAddr(t *testing.T, addr string) *grpc.ClientConn {
+// dialJWTService dials the JWT-mode service over TLS and registers cleanup. The
+// SDK refuses to send bearer tokens over a plaintext connection.
+func dialJWTService(t *testing.T, issuer *jwtIssuer) *grpc.ClientConn {
 	t.Helper()
+	addr := jwtServiceAddr()
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(issuer.tlsCert(t)) {
+		t.Fatal("jwks-server returned no usable TLS certificate")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	conn, err := grpc.DialContext(ctx, addr,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+			RootCAs:    roots,
+			ServerName: "localhost",
+			MinVersion: tls.VersionTLS13,
+		})),
 		grpc.WithBlock(),
 	)
 	if err != nil {
@@ -79,6 +92,24 @@ func newJWTIssuer(t *testing.T) *jwtIssuer {
 	return &jwtIssuer{baseURL: baseURL, hc: hc}
 }
 
+// tlsCert returns the certificate that jwks-server generated for the service.
+func (j *jwtIssuer) tlsCert(t *testing.T) []byte {
+	t.Helper()
+	resp, err := j.hc.Get(j.baseURL + "/admin/tls-cert")
+	if err != nil {
+		t.Fatalf("get TLS certificate: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("jwks-server returned %d for the TLS certificate", resp.StatusCode)
+	}
+	pem, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read TLS certificate: %v", err)
+	}
+	return pem
+}
+
 type jwtSignRequest struct {
 	Role      string   `json:"role"`
 	Subject   string   `json:"subject"`
@@ -103,10 +134,11 @@ func (j *jwtIssuer) mustSign(t *testing.T, role string, tenantIDs ...string) str
 	return j.mustSignWithExpiry(t, role, "5m", tenantIDs...)
 }
 
-// mustSignExpired mints a JWT with an exp already in the past.
+// mustSignExpired mints a JWT that expired longer ago than the server's
+// clock-skew leeway (JWT_LEEWAY, 60 seconds by default).
 func (j *jwtIssuer) mustSignExpired(t *testing.T, role string) string {
 	t.Helper()
-	return j.mustSignWithExpiry(t, role, "-1s")
+	return j.mustSignWithExpiry(t, role, "-5m")
 }
 
 func (j *jwtIssuer) mustSignWithExpiry(t *testing.T, role, expiresIn string, tenantIDs ...string) string {
@@ -185,6 +217,10 @@ func jwtScopedClients(t *testing.T, issuer *jwtIssuer, conn *grpc.ClientConn, ro
 		role:           role,
 		tenantIDs:      tenantIDs,
 		bootstrapAdmin: bootstrapAdmin,
+		rescope: func(t *testing.T, ids ...string) *clients {
+			t.Helper()
+			return jwtScopedClients(t, issuer, conn, role, ids...)
+		},
 	}
 }
 

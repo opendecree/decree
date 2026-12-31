@@ -507,9 +507,9 @@ jobs:
             exit 1
           fi
 
-  # E2E, examples, and stress share identical setup (checkout, Go, Docker,
+  # E2E, JWT E2E, examples, and stress share identical setup (checkout, Go, Docker,
   # pull tools image, pull prebuilt server image). Collapsed into one matrix job
-  # to eliminate the 3× YAML duplication. Legs run in parallel by default.
+  # to eliminate the 4× YAML duplication. Legs run in parallel by default.
   integration:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -525,6 +525,8 @@ jobs:
         include:
           - suite: e2e
             name: E2E
+          - suite: e2e-jwt
+            name: E2E (JWT)
           - suite: examples
             name: Examples
           - suite: stress
@@ -561,6 +563,9 @@ jobs:
               docker compose up -d --wait service
               cd e2e && go test -tags=e2e -v -race -count=1 ./... || (cd .. && docker compose down -v && exit 1)
               docker compose down -v
+              ;;
+            e2e-jwt)
+              make e2e-jwt
               ;;
             examples)
               make examples
