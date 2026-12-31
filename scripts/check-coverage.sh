@@ -29,8 +29,8 @@ THRESHOLDS_FILE="coverage-thresholds.json"
 #
 # Intentionally NOT excluded:
 #   telemetry/                   — counted by both ratchet and Codecov (boilerplate, but measurable)
-#   cmd/decree                   — 86%+ coverage, tracked in ratchet and Codecov
-#   sdk/grpctransport            — ratchet floor 8%; excluded from Codecov patch/project (defensible)
+#   cmd/decree                   — tracked in the ratchet only; codecov.yml ignores it
+#   sdk/grpctransport            — tracked in the ratchet only; codecov.yml ignores it
 COVERAGE_EXCLUDES='(\.gen\.go|/cache/redis\.go|/pubsub/redis\.go|/audit/store_pg\.go|/config/store_pg\.go|/schema/store_pg\.go):'
 
 # Module → test pattern pairs.
@@ -39,6 +39,7 @@ declare -A MODULES=(
   ["sdk/configclient"]="./..."
   ["sdk/adminclient"]="./..."
   ["sdk/configwatcher"]="./..."
+  ["sdk/grpctransport"]="./..."
   ["sdk/tools"]="./..."
   ["contrib/decree-docs"]="./..."
   ["cmd/decree"]="./..."
@@ -50,6 +51,7 @@ declare -A MODULE_DIRS=(
   ["sdk/configclient"]="sdk/configclient"
   ["sdk/adminclient"]="sdk/adminclient"
   ["sdk/configwatcher"]="sdk/configwatcher"
+  ["sdk/grpctransport"]="sdk/grpctransport"
   ["sdk/tools"]="sdk/tools"
   ["contrib/decree-docs"]="contrib/decree-docs"
   ["cmd/decree"]="cmd/decree"
@@ -78,6 +80,8 @@ while [[ $# -gt 0 ]]; do
       [[ $# -lt 2 ]] && { echo "--profile requires an argument (module=path)" >&2; exit 1; }
       IFS='=' read -r _mod _path <<< "$2"
       [[ -z "${_mod:-}" || -z "${_path:-}" ]] && { echo "--profile value must be module=path" >&2; exit 1; }
+      # Without this check, the profile of an unlisted module is ignored silently.
+      [[ -z "${MODULES[$_mod]:-}" ]] && { echo "--profile: unknown module: $_mod (add it to MODULES)" >&2; exit 1; }
       PROFILES[$_mod]=$_path
       shift 2
       ;;

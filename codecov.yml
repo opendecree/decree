@@ -25,7 +25,7 @@ ignore:
   # Redis wrappers — thin wrappers, covered by e2e tests only
   - "internal/cache/redis.go"
   - "internal/pubsub/redis.go"
-  # gRPC transport (borderline; ratchet floor is 8%, Codecov-ignored intentionally)
+  # gRPC transport — tracked by the ratchet in coverage-thresholds.json instead
   - "sdk/grpctransport/**"
   # Non-code
   - "cmd/server/openapi.json"
