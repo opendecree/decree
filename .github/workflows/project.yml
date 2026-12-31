@@ -6,6 +6,11 @@ on:
   pull_request:
     types: [opened]
 
+# The shared workflow requests both. A run does not start if the caller grants less.
+permissions:
+  issues: read
+  pull-requests: read
+
 jobs:
   add-to-project:
     uses: opendecree/.github/.github/workflows/add-to-project.yml@main
