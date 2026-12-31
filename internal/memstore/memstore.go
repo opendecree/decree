@@ -4,6 +4,7 @@ package memstore
 
 import (
 	"context"
+	"errors"
 
 	"github.com/opendecree/decree/internal/audit"
 	"github.com/opendecree/decree/internal/config"
@@ -23,8 +24,10 @@ type Stores struct {
 //   - config reads tenants, schemas and field locks from the schema store
 //   - the schema store writes a new tenant's default values to the config store
 //   - both write their audit entries to the audit store
+//   - the audit store reads a tenant's schema fields from the schema store
 func New() *Stores {
-	s := &Stores{Audit: audit.NewMemoryStore()}
+	s := &Stores{}
+	s.Audit = audit.NewMemoryStore(audit.WithMemoryTenantFields(s.tenantFields))
 	s.Schema = schema.NewMemoryStore(
 		schema.WithMemoryAuditStore(s.Audit),
 		schema.WithMemoryConfigSeeder(func(ctx context.Context, arg schema.SeedTenantConfigParams) error {
@@ -36,6 +39,34 @@ func New() *Stores {
 		config.WithMemoryAuditStore(s.Audit),
 	)
 	return s
+}
+
+// tenantFields lists the field paths in the tenant's schema version. As with the
+// PostgreSQL query it stands in for, an unknown tenant has no fields.
+func (s *Stores) tenantFields(ctx context.Context, tenantID string) ([]string, error) {
+	tenant, err := s.Schema.GetTenantByID(ctx, tenantID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	version, err := s.Schema.GetSchemaVersion(ctx, schema.GetSchemaVersionParams{
+		SchemaID: tenant.SchemaID,
+		Version:  tenant.SchemaVersion,
+	})
+	if err != nil {
+		return nil, err
+	}
+	fields, err := s.Schema.GetSchemaFields(ctx, version.ID)
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, len(fields))
+	for i, f := range fields {
+		paths[i] = f.Path
+	}
+	return paths, nil
 }
 
 // ValidationStore returns the tenant and schema lookups the validator needs.

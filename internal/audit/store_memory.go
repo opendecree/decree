@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
@@ -89,11 +90,29 @@ type MemoryStore struct {
 	writeLogs  []domain.AuditWriteLog
 	usageStats []domain.UsageStat
 	idCounter  int64
+
+	tenantFields tenantFieldLister // optional, see WithMemoryTenantFields
+}
+
+type tenantFieldLister func(ctx context.Context, tenantID string) ([]string, error)
+
+// MemoryOption configures a MemoryStore.
+type MemoryOption func(*MemoryStore)
+
+// WithMemoryTenantFields sets fn to list the field paths in a tenant's schema
+// version. GetUnusedFields needs it and fails without it, because the audit
+// store has no schema data of its own.
+func WithMemoryTenantFields(fn func(ctx context.Context, tenantID string) ([]string, error)) MemoryOption {
+	return func(s *MemoryStore) { s.tenantFields = fn }
 }
 
 // NewMemoryStore creates a new in-memory audit store.
-func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{}
+func NewMemoryStore(opts ...MemoryOption) *MemoryStore {
+	s := &MemoryStore{}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
 func (s *MemoryStore) nextID() string {
@@ -247,11 +266,34 @@ func (s *MemoryStore) GetTenantUsage(_ context.Context, arg GetTenantUsageParams
 	return result, nil
 }
 
-func (s *MemoryStore) GetUnusedFields(_ context.Context, _ GetUnusedFieldsParams) ([]string, error) {
-	// This method requires a join with schema fields which the audit store
-	// does not have. Return an empty slice; meaningful results require a
-	// real database or a helper that provides the set of known fields.
-	return nil, nil
+func (s *MemoryStore) GetUnusedFields(ctx context.Context, arg GetUnusedFieldsParams) ([]string, error) {
+	if s.tenantFields == nil {
+		return nil, errors.New("in-memory audit store is not connected to a schema store")
+	}
+	// Called before taking the lock, because it reads from another store.
+	paths, err := s.tenantFields(ctx, arg.TenantID)
+	if err != nil {
+		return nil, fmt.Errorf("list tenant fields: %w", err)
+	}
+
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	used := make(map[string]bool)
+	for _, st := range s.usageStats {
+		if st.TenantID == arg.TenantID && st.LastReadAt != nil && !st.LastReadAt.Before(arg.Since) {
+			used[st.FieldPath] = true
+		}
+	}
+
+	var unused []string
+	for _, p := range paths {
+		if !used[p] {
+			unused = append(unused, p)
+		}
+	}
+	sort.Strings(unused)
+	return unused, nil
 }
 
 func (s *MemoryStore) UpsertUsageStats(_ context.Context, arg UpsertUsageStatsParams) error {

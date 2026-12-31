@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/opendecree/decree/api/centralconfig/v1"
 	"github.com/opendecree/decree/internal/audit"
@@ -23,6 +25,7 @@ import (
 )
 
 type services struct {
+	stores *Stores
 	schema *schema.Service
 	config *config.Service
 	audit  *audit.Service
@@ -37,6 +40,7 @@ func newServices(t *testing.T) services {
 	ps := pubsub.NewMemoryPubSub()
 	t.Cleanup(func() { _ = ps.Close() })
 	return services{
+		stores: mem,
 		schema: schema.NewService(mem.Schema, schema.WithValidators(validators)),
 		config: config.NewService(mem.Config, configCache, ps, ps, config.WithValidators(validators)),
 		audit:  audit.NewService(mem.Audit, slog.Default(), nil),
@@ -156,6 +160,29 @@ func TestAuditLogHasEntriesFromAllServices(t *testing.T) {
 	chain, err := s.audit.VerifyChain(ctx, &pb.VerifyChainRequest{TenantId: id})
 	require.NoError(t, err)
 	assert.True(t, chain.Ok)
+}
+
+func TestUnusedFieldsComeFromTenantSchema(t *testing.T) {
+	s := newServices(t)
+	ctx := as(auth.RoleSuperAdmin)
+	id := s.newTenant(t, stringField("app.name"), stringField("app.color"))
+	unused := func(tenantID string) []string {
+		resp, err := s.audit.GetUnusedFields(ctx, &pb.GetUnusedFieldsRequest{
+			TenantId: tenantID, Since: timestamppb.New(time.Now().Add(-time.Hour)),
+		})
+		require.NoError(t, err)
+		return resp.FieldPaths
+	}
+
+	assert.Equal(t, []string{"app.color", "app.name"}, unused(id))
+
+	now := time.Now()
+	require.NoError(t, s.stores.Audit.UpsertUsageStats(ctx, audit.UpsertUsageStatsParams{
+		TenantID: id, FieldPath: "app.name", PeriodStart: now.Truncate(time.Hour), ReadCount: 1, LastReadAt: now,
+	}))
+	assert.Equal(t, []string{"app.color"}, unused(id))
+
+	assert.Empty(t, unused("11111111-1111-4111-8111-111111111111"), "unknown tenant")
 }
 
 // Concurrent transactions must not overwrite each other's changes.
