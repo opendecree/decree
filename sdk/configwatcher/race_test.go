@@ -452,17 +452,14 @@ func TestWatcher_CloseWhileStreamSends(t *testing.T) {
 
 	wg.Wait()
 
-	// Changes channel must be closed after Close returns.
+	// Close must close the Changes channel, which ends the drain goroutine.
+	// Do not receive from the channel here: a closed channel still returns the
+	// values left in its buffer.
 	select {
-	case _, ok := <-val.Changes():
-		if ok {
-			t.Error("expected Changes channel to be closed")
-		}
-	case <-time.After(100 * time.Millisecond):
-		t.Error("Changes channel was not closed after Close()")
+	case <-drainDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Changes channel was not closed after Close()")
 	}
-
-	<-drainDone
 }
 
 // TestWatcher_CloseDoesNotHangOnFailedStart verifies that Close returns promptly
