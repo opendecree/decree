@@ -40,12 +40,21 @@ trap 'rm -rf "$out"' EXIT
 
 # With -format json, govulncheck exits 0 even when it finds something, so any
 # other exit code means that the scan itself failed.
+# Scans download modules and the vulnerability database, so a failed one is
+# usually a network error. Try each scan up to three times.
 scan() {
-  local name=${1//\//_}
-  if (cd "$1" && "$GOVULNCHECK" -format json -test -tags "$TAGS" ./...) \
-    >"$out/$name.json" 2>"$out/$name.err"; then
-    touch "$out/$name.ok"
-  fi
+  local name=${1//\//_} attempt
+  for attempt in 1 2 3; do
+    if (cd "$1" && "$GOVULNCHECK" -format json -test -tags "$TAGS" ./...) \
+      >"$out/$name.json" 2>"$out/$name.err"; then
+      touch "$out/$name.ok"
+      return
+    fi
+    if [[ $attempt -lt 3 ]]; then
+      echo "$1: scan attempt $attempt failed, retrying" >&2
+      sleep $((attempt * 5))
+    fi
+  done
 }
 export -f scan
 export GOVULNCHECK TAGS out
