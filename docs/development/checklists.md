@@ -92,7 +92,7 @@ procedure" exactly; the outline:
 - [ ] GitHub Release exists: `gh release view v{X.Y.Z}`
 - [ ] Release notes are clean and accurate (no leaked output)
 - [ ] Docker images pull: `docker pull ghcr.io/opendecree/decree:{X.Y.Z}`
-- [ ] Docker image runs: `docker run --rm -e STORAGE_BACKEND=memory ghcr.io/opendecree/decree:{X.Y.Z}`
+- [ ] Docker image runs: `docker run --rm -e INSECURE_LISTEN=1 -e STORAGE_BACKEND=memory ghcr.io/opendecree/decree:{X.Y.Z}`
 - [ ] CLI image pulls: `docker pull ghcr.io/opendecree/decree-cli:{X.Y.Z}`
 - [ ] Artifact attestations verified: `gh attestation verify oci://ghcr.io/opendecree/decree:{X.Y.Z} --owner opendecree` (see [SECURITY.md](../../SECURITY.md) for full instructions)
 - [ ] Goreleaser binaries attached (checksums.txt + platform tarballs)

@@ -122,11 +122,13 @@ go install github.com/opendecree/decree/cmd/server@v0.12.0-alpha.5
 mv "$(go env GOPATH)/bin/server" "$(go env GOPATH)/bin/decree-server"
 go install github.com/opendecree/decree/cmd/decree@v0.12.0-alpha.5
 
-# Start with in-memory storage — zero dependencies
-INSECURE_LISTEN=1 STORAGE_BACKEND=memory HTTP_PORT=8080 decree-server
+# Start with in-memory storage — zero dependencies.
+# DECREE_GATEWAY_TRUSTED_PROXY=1 lets you send the x-subject and x-role headers
+# yourself. Only use it locally: anyone who can reach the port can pick any role.
+INSECURE_LISTEN=1 DECREE_GATEWAY_TRUSTED_PROXY=1 STORAGE_BACKEND=memory HTTP_PORT=8080 decree-server
 
-# Open http://localhost:8080/docs for Swagger UI
-curl -H "x-subject: admin" http://localhost:8080/v1/schemas
+# In another terminal (or open http://localhost:8080/docs for Swagger UI)
+curl -H "x-subject: admin" -H "x-role: superadmin" http://localhost:8080/v1/schemas
 ```
 
 > **TLS required in production.** `INSECURE_LISTEN=1` disables TLS for local development only. See [Transport Security (TLS)](docs/server/configuration.md#transport-security-tls) for production setup.
@@ -288,23 +290,23 @@ decree seed examples/seed.yaml --server decree:9090 --wait --wait-timeout 60s
 
 ### REST API
 
-The entire gRPC API is also available as REST/JSON (via grpc-gateway). Set `HTTP_PORT` to enable:
+The entire gRPC API is also available as REST/JSON (via grpc-gateway). Set `HTTP_PORT` to enable it. The `x-subject` and `x-role` headers below also need `DECREE_GATEWAY_TRUSTED_PROXY=1`, which Docker Compose sets; see [auth header security](docs/server/deployment.md#http-gateway--auth-header-security):
 
 ```bash
 # Version check
 curl http://localhost:8080/v1/server/info
 
 # List schemas
-curl -H "x-subject: admin" http://localhost:8080/v1/schemas
+curl -H "x-subject: admin" -H "x-role: superadmin" http://localhost:8080/v1/schemas
 
 # Create a schema
 curl -X POST http://localhost:8080/v1/schemas \
   -H "Content-Type: application/json" \
-  -H "x-subject: admin" \
+  -H "x-subject: admin" -H "x-role: superadmin" \
   -d '{"name":"payments","fields":[{"path":"fee","type":7}]}'
 
 # Get config
-curl -H "x-subject: admin" http://localhost:8080/v1/tenants/{id}/config
+curl -H "x-subject: admin" -H "x-role: superadmin" http://localhost:8080/v1/tenants/{id}/config
 ```
 
 OpenAPI spec: [`docs/api/openapi.swagger.json`](docs/api/openapi.swagger.json)

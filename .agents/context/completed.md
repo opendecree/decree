@@ -217,6 +217,10 @@ Two bugs fixed together:
 
 Pre-commit invalidation fires on all four write paths: `SetField`, `SetFields`, `RollbackToVersion`, `ImportConfig`.
 
+## Connected In-Memory Stores
+
+`internal/memstore.New()` connects the schema, config and audit memory stores so they act like one database: config reads tenants, schemas and field locks from the schema store, new tenants' default values go to the config store, and all audit entries go to the audit store. `RunInTx` on the schema and config stores holds a lock for the whole transaction. Always wire `STORAGE_BACKEND=memory` and tests of the full stack through this package; stores created on their own do not see each other's data. Not covered: `GetUnusedFields` always returns nothing in memory mode.
+
 ## Per-Call Default Timeout (#458)
 
 `server.WithDefaultTimeout(d time.Duration)` option adds a server-side deadline interceptor. When a client sends no deadline, the interceptor wraps the context with `context.WithTimeout(ctx, d)` before passing it to the handler chain. Existing client deadlines are left untouched. Enabled via `GRPC_DEFAULT_TIMEOUT` env var (e.g. `30s`); zero value disables. Interceptor runs immediately after the recovery interceptor so the deadline covers auth, rate limiting, and all handlers. `timeoutStream` wraps `grpc.ServerStream` with the deadline context for streaming RPCs.

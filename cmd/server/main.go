@@ -27,6 +27,7 @@ import (
 	"github.com/opendecree/decree/internal/auth"
 	"github.com/opendecree/decree/internal/cache"
 	"github.com/opendecree/decree/internal/config"
+	"github.com/opendecree/decree/internal/memstore"
 	"github.com/opendecree/decree/internal/pubsub"
 	"github.com/opendecree/decree/internal/ratelimit"
 	"github.com/opendecree/decree/internal/schema"
@@ -94,11 +95,10 @@ func run() int {
 
 	if cfg.StorageBackend == "memory" {
 		logger.InfoContext(ctx, "using in-memory storage (no PostgreSQL or Redis required)")
-		memConfig := config.NewMemoryStore()
-		memSchema := schema.NewMemoryStore()
-		configStore = memConfig
-		schemaStoreVal = memSchema
-		auditStoreVal = audit.NewMemoryStore()
+		mem := memstore.New()
+		configStore = mem.Config
+		schemaStoreVal = mem.Schema
+		auditStoreVal = mem.Audit
 		configCache = cache.NewMemoryCache(ctx, 0)
 		idempotencyCache = cache.NewMemoryIdempotencyCache(ctx, 0)
 		memOpts := []pubsub.MemoryOption{pubsub.WithLogger(logger)}
@@ -109,14 +109,7 @@ func run() int {
 		publisher = memPubSub
 		subscriber = memPubSub
 		defer func() { _ = publisher.Close() }()
-		// Validator needs tenant/schema data — use schema store via adapter.
-		validatorStore = &validation.SchemaStoreAdapter{
-			GetTenantByIDFn: memSchema.GetTenantByID,
-			GetSchemaVersionFn: func(ctx context.Context, schemaID string, version int32) (domain.SchemaVersion, error) {
-				return memSchema.GetSchemaVersion(ctx, schema.GetSchemaVersionParams{SchemaID: schemaID, Version: version})
-			},
-			GetSchemaFieldsFn: memSchema.GetSchemaFields,
-		}
+		validatorStore = mem.ValidationStore()
 	} else {
 		// Parse Redis URL up-front so a malformed URL fails before we spawn
 		// any connect goroutines (also avoids a torn-down DB pool on URL error).

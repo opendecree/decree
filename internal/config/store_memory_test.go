@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/opendecree/decree/internal/audit"
+	"github.com/opendecree/decree/internal/schema"
 	"github.com/opendecree/decree/internal/storage/domain"
 )
 
@@ -410,4 +412,114 @@ func TestMemoryStore_BulkInsertAuditWriteLog(t *testing.T) {
 	err = s.BulkInsertAuditWriteLog(ctx, nil)
 	require.NoError(t, err)
 	assert.Len(t, s.auditLog, 2)
+}
+
+func TestMemoryStore_WithMemorySchemaStore(t *testing.T) {
+	ctx := context.Background()
+	schemas := schema.NewMemoryStore()
+	sc, err := schemas.CreateSchema(ctx, schema.CreateSchemaParams{Name: "app"})
+	require.NoError(t, err)
+	sv, err := schemas.CreateSchemaVersion(ctx, schema.CreateSchemaVersionParams{SchemaID: sc.ID, Version: 1})
+	require.NoError(t, err)
+	field, err := schemas.CreateSchemaField(ctx, schema.CreateSchemaFieldParams{
+		SchemaVersionID: sv.ID, Path: "app.name", FieldType: domain.FieldTypeString,
+	})
+	require.NoError(t, err)
+	tenant, err := schemas.CreateTenant(ctx, schema.CreateTenantParams{Name: "acme", SchemaID: sc.ID, SchemaVersion: 1})
+	require.NoError(t, err)
+	require.NoError(t, schemas.CreateFieldLock(ctx, schema.CreateFieldLockParams{TenantID: tenant.ID, FieldPath: "app.name"}))
+
+	s := NewMemoryStore(WithMemorySchemaStore(schemas))
+	check := func(s Store) {
+		byID, err := s.GetTenantByID(ctx, tenant.ID)
+		require.NoError(t, err)
+		assert.Equal(t, tenant, byID)
+
+		byName, err := s.GetTenantByName(ctx, "acme")
+		require.NoError(t, err)
+		assert.Equal(t, tenant, byName)
+
+		version, err := s.GetSchemaVersion(ctx, domain.SchemaVersionKey{SchemaID: sc.ID, Version: 1})
+		require.NoError(t, err)
+		assert.Equal(t, sv.ID, version.ID)
+
+		fields, err := s.GetSchemaFields(ctx, sv.ID)
+		require.NoError(t, err)
+		assert.Equal(t, []domain.SchemaField{field}, fields)
+
+		locks, err := s.GetFieldLocks(ctx, tenant.ID)
+		require.NoError(t, err)
+		require.Len(t, locks, 1)
+		assert.Equal(t, "app.name", locks[0].FieldPath)
+
+		_, err = s.GetTenantByID(ctx, "missing")
+		assert.ErrorIs(t, err, domain.ErrNotFound)
+	}
+
+	check(s)
+	require.NoError(t, s.RunInTx(ctx, func(tx Store) error {
+		check(tx)
+		return nil
+	}))
+}
+
+func TestMemoryStore_WithMemoryAuditStore(t *testing.T) {
+	ctx := context.Background()
+	auditStore := audit.NewMemoryStore()
+	s := NewMemoryStore(WithMemoryAuditStore(auditStore))
+	path, value, version := "app.name", "decree", int32(3)
+	entry := InsertAuditWriteLogParams{
+		TenantID: "t1", Actor: "admin", Action: "set_field", ObjectKind: "field",
+		FieldPath: &path, NewValue: &value, ConfigVersion: &version,
+	}
+
+	// A rolled back transaction must not leave an entry behind.
+	errRollback := errors.New("rollback")
+	require.ErrorIs(t, s.RunInTx(ctx, func(tx Store) error {
+		require.NoError(t, tx.InsertAuditWriteLog(ctx, entry))
+		return errRollback
+	}), errRollback)
+	entries, err := auditStore.GetAuditWriteLogOrdered(ctx, "t1")
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+
+	// Each entry is sent once, even when more transactions follow.
+	for range 2 {
+		require.NoError(t, s.RunInTx(ctx, func(tx Store) error {
+			return tx.InsertAuditWriteLog(ctx, entry)
+		}))
+	}
+	entries, err = auditStore.GetAuditWriteLogOrdered(ctx, "t1")
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	assert.Equal(t, "admin", entries[0].Actor)
+	assert.Equal(t, "set_field", entries[0].Action)
+	assert.Equal(t, &path, entries[0].FieldPath)
+	assert.Equal(t, &value, entries[0].NewValue)
+	assert.Equal(t, &version, entries[0].ConfigVersion)
+}
+
+func TestMemoryStore_SeedTenantConfig(t *testing.T) {
+	ctx := context.Background()
+	s := NewMemoryStore()
+	require.NoError(t, s.SeedTenantConfig(ctx, schema.SeedTenantConfigParams{
+		TenantID: "t1", Actor: "admin",
+		Values: map[string]schema.SeedValue{
+			"app.name": {Value: "decree", Checksum: "c1"},
+			"app.mode": {Value: "fast", Checksum: "c2"},
+		},
+	}))
+
+	latest, err := s.GetLatestConfigVersion(ctx, "t1")
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), latest.Version)
+	assert.Equal(t, "admin", latest.CreatedBy)
+
+	values, err := s.GetConfigValues(ctx, latest.ID)
+	require.NoError(t, err)
+	got := make(map[string][2]string)
+	for _, v := range values {
+		got[v.FieldPath] = [2]string{*v.Value, *v.Checksum}
+	}
+	assert.Equal(t, map[string][2]string{"app.name": {"decree", "c1"}, "app.mode": {"fast", "c2"}}, got)
 }

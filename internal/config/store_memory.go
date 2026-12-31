@@ -8,13 +8,19 @@ import (
 	"sync"
 	"time"
 
+	"github.com/opendecree/decree/internal/audit"
+	"github.com/opendecree/decree/internal/schema"
 	"github.com/opendecree/decree/internal/storage/domain"
 )
 
 // MemoryStore implements Store using in-memory maps.
 // Safe for concurrent use. Transactions are serialized via mutex.
 type MemoryStore struct {
-	mu sync.RWMutex
+	txMu sync.Mutex // held for a whole transaction, so that none overwrites another
+	mu   sync.RWMutex
+
+	schemaStore *schema.MemoryStore // optional, see WithMemorySchemaStore
+	auditStore  *audit.MemoryStore  // optional, see WithMemoryAuditStore
 
 	configVersions map[string]domain.ConfigVersion     // id → version
 	configValues   map[string][]domain.ConfigValue     // configVersionID → values
@@ -30,9 +36,25 @@ type auditEntry struct {
 	createdAt time.Time
 }
 
+// MemoryOption configures a MemoryStore.
+type MemoryOption func(*MemoryStore)
+
+// WithMemorySchemaStore reads tenants, schemas and field locks from m, where the
+// schema service writes them. By default the store only knows what was set with
+// SetTenant, SetSchemaVersion and SetSchemaFields.
+func WithMemorySchemaStore(m *schema.MemoryStore) MemoryOption {
+	return func(s *MemoryStore) { s.schemaStore = m }
+}
+
+// WithMemoryAuditStore sends audit entries to a, where the audit service can
+// read them. By default the store keeps them to itself.
+func WithMemoryAuditStore(a *audit.MemoryStore) MemoryOption {
+	return func(s *MemoryStore) { s.auditStore = a }
+}
+
 // NewMemoryStore creates a new in-memory config store.
-func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{
+func NewMemoryStore(opts ...MemoryOption) *MemoryStore {
+	s := &MemoryStore{
 		configVersions: make(map[string]domain.ConfigVersion),
 		configValues:   make(map[string][]domain.ConfigValue),
 		tenants:        make(map[string]domain.Tenant),
@@ -40,6 +62,10 @@ func NewMemoryStore() *MemoryStore {
 		schemaFields:   make(map[string][]domain.SchemaField),
 		fieldLocks:     make(map[string][]domain.TenantFieldLock),
 	}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
 func (s *MemoryStore) nextID() string {
@@ -50,7 +76,10 @@ func (s *MemoryStore) nextID() string {
 	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
-func (s *MemoryStore) RunInTx(_ context.Context, fn func(Store) error) error {
+func (s *MemoryStore) RunInTx(ctx context.Context, fn func(Store) error) error {
+	s.txMu.Lock()
+	defer s.txMu.Unlock()
+
 	// Clone current state into a temporary store.
 	s.mu.Lock()
 	tmp := s.clone()
@@ -58,6 +87,14 @@ func (s *MemoryStore) RunInTx(_ context.Context, fn func(Store) error) error {
 
 	if err := fn(tmp); err != nil {
 		return err // discard tmp — rollback
+	}
+	if s.auditStore != nil {
+		for _, e := range tmp.auditLog {
+			if err := s.auditStore.InsertAuditWriteLog(ctx, audit.InsertAuditWriteLogParams(e.params)); err != nil {
+				return err
+			}
+		}
+		tmp.auditLog = nil
 	}
 
 	// Commit: atomically swap tmp's state into s.
@@ -71,6 +108,7 @@ func (s *MemoryStore) RunInTx(_ context.Context, fn func(Store) error) error {
 // Caller must hold s.mu before calling.
 func (s *MemoryStore) clone() *MemoryStore {
 	tmp := &MemoryStore{
+		schemaStore:    s.schemaStore,
 		configVersions: make(map[string]domain.ConfigVersion, len(s.configVersions)),
 		configValues:   make(map[string][]domain.ConfigValue, len(s.configValues)),
 		tenants:        make(map[string]domain.Tenant, len(s.tenants)),
@@ -119,6 +157,33 @@ func (s *MemoryStore) mergeFrom(src *MemoryStore) {
 	s.schemaFields = src.schemaFields
 	s.fieldLocks = src.fieldLocks
 	s.auditLog = src.auditLog
+}
+
+// SeedTenantConfig writes a new tenant's default values as config version 1.
+func (s *MemoryStore) SeedTenantConfig(ctx context.Context, arg schema.SeedTenantConfigParams) error {
+	return s.RunInTx(ctx, func(tx Store) error {
+		desc := "Initial config from schema defaults"
+		cv, err := tx.CreateConfigVersion(ctx, CreateConfigVersionParams{
+			TenantID:    arg.TenantID,
+			Version:     1,
+			Description: &desc,
+			CreatedBy:   arg.Actor,
+		})
+		if err != nil {
+			return err
+		}
+		for path, v := range arg.Values {
+			if err := tx.SetConfigValue(ctx, SetConfigValueParams{
+				ConfigVersionID: cv.ID,
+				FieldPath:       path,
+				Value:           &v.Value,
+				Checksum:        &v.Checksum,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // --- Config versions ---
@@ -322,7 +387,10 @@ func (s *MemoryStore) GetConfigValuesSince(_ context.Context, arg GetConfigValue
 
 // --- Tenant/schema lookups (for validation) ---
 
-func (s *MemoryStore) GetTenantByID(_ context.Context, id string) (domain.Tenant, error) {
+func (s *MemoryStore) GetTenantByID(ctx context.Context, id string) (domain.Tenant, error) {
+	if s.schemaStore != nil {
+		return s.schemaStore.GetTenantByID(ctx, id)
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -333,7 +401,10 @@ func (s *MemoryStore) GetTenantByID(_ context.Context, id string) (domain.Tenant
 	return t, nil
 }
 
-func (s *MemoryStore) GetTenantByName(_ context.Context, name string) (domain.Tenant, error) {
+func (s *MemoryStore) GetTenantByName(ctx context.Context, name string) (domain.Tenant, error) {
+	if s.schemaStore != nil {
+		return s.schemaStore.GetTenantByName(ctx, name)
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -352,7 +423,10 @@ func (s *MemoryStore) SetTenant(t domain.Tenant) {
 	s.tenants[t.ID] = t
 }
 
-func (s *MemoryStore) GetSchemaFields(_ context.Context, schemaVersionID string) ([]domain.SchemaField, error) {
+func (s *MemoryStore) GetSchemaFields(ctx context.Context, schemaVersionID string) ([]domain.SchemaField, error) {
+	if s.schemaStore != nil {
+		return s.schemaStore.GetSchemaFields(ctx, schemaVersionID)
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -370,7 +444,10 @@ func (s *MemoryStore) SetSchemaFields(schemaVersionID string, fields []domain.Sc
 	s.schemaFields[schemaVersionID] = fields
 }
 
-func (s *MemoryStore) GetSchemaVersion(_ context.Context, arg domain.SchemaVersionKey) (domain.SchemaVersion, error) {
+func (s *MemoryStore) GetSchemaVersion(ctx context.Context, arg domain.SchemaVersionKey) (domain.SchemaVersion, error) {
+	if s.schemaStore != nil {
+		return s.schemaStore.GetSchemaVersion(ctx, schema.GetSchemaVersionParams{SchemaID: arg.SchemaID, Version: arg.Version})
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -392,7 +469,10 @@ func (s *MemoryStore) SetSchemaVersion(sv domain.SchemaVersion) {
 
 // --- Field locks ---
 
-func (s *MemoryStore) GetFieldLocks(_ context.Context, tenantID string) ([]domain.TenantFieldLock, error) {
+func (s *MemoryStore) GetFieldLocks(ctx context.Context, tenantID string) ([]domain.TenantFieldLock, error) {
+	if s.schemaStore != nil {
+		return s.schemaStore.GetFieldLocks(ctx, tenantID)
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
