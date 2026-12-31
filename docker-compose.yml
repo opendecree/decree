@@ -10,7 +10,9 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U centralconfig"]
+      # Check over TCP: on first start, Postgres runs a temporary server that
+      # only listens on the Unix socket, then restarts.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U centralconfig"]
       interval: 2s
       timeout: 5s
       retries: 10
