@@ -45,14 +45,15 @@ OpenDecree is configured entirely through environment variables. No config files
 
 ## Transport Security (TLS)
 
-TLS is **required by default** for the gRPC server and the gateway-to-gRPC dial. Set `INSECURE_LISTEN=1` to opt out for local dev only.
+TLS is **required by default** for the gRPC server, the HTTP gateway and the gateway-to-gRPC dial. The gateway serves HTTPS on `HTTP_PORT` with the same certificate as the gRPC server. Set `INSECURE_LISTEN=1` to opt out for local dev only.
 
 | Variable | Description | Default | Required |
 |----------|-------------|---------|----------|
 | `INSECURE_LISTEN` | Set to `1` to listen in plaintext and have the gateway dial gRPC in plaintext. **Local dev only.** | -- | No |
+| `HTTP_ALLOW_PLAINTEXT` | Set to `1` to serve the HTTP gateway in plaintext while gRPC keeps using TLS. Only for setups where a proxy in front of the gateway handles TLS. A `WARN` is logged at startup. | -- | No |
 | `TLS_CERT_FILE` | Path to the server's PEM-encoded TLS certificate. | -- | Yes (unless `INSECURE_LISTEN=1`) |
 | `TLS_KEY_FILE` | Path to the server's PEM-encoded private key. | -- | Yes (unless `INSECURE_LISTEN=1`) |
-| `TLS_CLIENT_CA_FILE` | Path to PEM CA bundle that signs allowed client certificates. When set, the server requires and verifies client certificates (mTLS). | -- | No |
+| `TLS_CLIENT_CA_FILE` | Path to PEM CA bundle that signs allowed client certificates. When set, the gRPC server and the HTTPS gateway require and verify client certificates (mTLS). | -- | No |
 | `TLS_GATEWAY_CA_FILE` | CA bundle the gateway uses to verify the upstream gRPC server's certificate. When unset, the system root pool is used. | system roots | No |
 | `TLS_GATEWAY_SERVER_NAME` | SNI / verification hostname the gateway expects on the upstream gRPC certificate. | dial address host | No |
 | `TLS_GATEWAY_CLIENT_CERT_FILE` | Client certificate the gateway presents to the upstream gRPC server (when the server requires mTLS). | -- | No |
@@ -81,6 +82,8 @@ TLS_GATEWAY_CLIENT_KEY_FILE=/etc/decree/tls/gateway.key
 ### mTLS Setup
 
 Mutual TLS (mTLS) lets the server authenticate clients by certificate in addition to the usual server-to-client authentication. This is the strongest transport-layer auth posture: no valid client cert, no connection.
+
+The same rule applies to the HTTP gateway, so REST clients and browsers that open the admin GUI need a client certificate too. With `HTTP_ALLOW_PLAINTEXT=1` the gateway cannot check client certificates, so the proxy in front of it has to authenticate clients.
 
 **1. Create a CA, server cert, and client cert**
 
@@ -205,7 +208,7 @@ Set `HTTP_PORT` to enable the REST API alongside gRPC. The gateway translates HT
 
 ```bash
 # Enable REST gateway on port 8080
-HTTP_PORT=8080 decree-server
+INSECURE_LISTEN=1 HTTP_PORT=8080 decree-server   # local dev; with TLS, use https://
 
 # Access Swagger UI
 open http://localhost:8080/docs
@@ -219,7 +222,7 @@ open http://localhost:8080/docs
 
 ```bash
 # Enable the admin GUI alongside the gateway
-HTTP_PORT=8080 ENABLE_UI=1 decree-server
+INSECURE_LISTEN=1 HTTP_PORT=8080 ENABLE_UI=1 decree-server   # local dev; with TLS, use https://
 
 # Open the GUI
 open http://localhost:8080/admin/

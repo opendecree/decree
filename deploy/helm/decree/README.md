@@ -62,6 +62,9 @@ helm install decree deploy/helm/decree \
 | `tls.gateway.caSecret` | CA bundle Secret the HTTP→gRPC gateway uses to verify the upstream gRPC server cert. Defaults to system roots when empty. | `""` |
 | `tls.gateway.serverName` | SNI hostname the gateway expects on the upstream gRPC certificate. | `""` |
 | `tls.gateway.clientCertSecret` | Secret with `tls.crt` + `tls.key` for the gateway to present as a client cert (mTLS). | `""` |
+| `tls.gateway.allowPlaintext` | Serve the REST gateway over plain HTTP. Only for setups where a proxy or ingress in front of it handles TLS. | `false` |
+
+With `tls.certSecret` set, the REST gateway serves **HTTPS** on `config.httpPort`. If you enable the Ingress, either tell your ingress controller to use HTTPS to the backend (for ingress-nginx, the annotation `nginx.ingress.kubernetes.io/backend-protocol: HTTPS`), or set `tls.gateway.allowPlaintext=true`.
 
 ## Rate Limiting
 

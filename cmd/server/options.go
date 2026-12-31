@@ -73,6 +73,7 @@ type gatewayOptionsBuild struct {
 	HasUI                  bool
 	HasTrustedProxy        bool
 	HasPlaintextTerminator bool
+	HasServerTLS           bool
 }
 
 func buildGatewayOptions(
@@ -80,6 +81,7 @@ func buildGatewayOptions(
 	logger *slog.Logger,
 	openAPISpec []byte,
 	gwTLS *server.GatewayTLSConfig,
+	serverTLS *server.TLSConfig,
 	uiFS fs.FS,
 ) gatewayOptionsBuild {
 	out := gatewayOptionsBuild{
@@ -102,6 +104,15 @@ func buildGatewayOptions(
 	} else {
 		out.Opts = append(out.Opts, server.WithGatewayTLS(gwTLS))
 		out.UseTLS = true
+		// The HTTP listener is protected like the gRPC one, unless the operator
+		// states that a proxy in front of it handles TLS.
+		if cfg.HTTPAllowPlaintext {
+			out.Opts = append(out.Opts, server.WithGatewayPlaintextTerminator())
+			out.HasPlaintextTerminator = true
+		} else {
+			out.Opts = append(out.Opts, server.WithGatewayServerTLS(serverTLS))
+			out.HasServerTLS = true
+		}
 	}
 	if uiFS != nil {
 		out.Opts = append(out.Opts, server.WithUI(uiFS))

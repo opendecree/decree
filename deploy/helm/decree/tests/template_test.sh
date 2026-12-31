@@ -3,6 +3,7 @@
 #   - default render includes the documented resource requests/limits
 #   - NetworkPolicy is omitted by default and rendered when enabled
 #   - imagePullPolicy defaults to Always
+#   - plain HTTP on the gateway is opt-in
 # Run from repo root: ./deploy/helm/decree/tests/template_test.sh
 set -euo pipefail
 
@@ -23,7 +24,14 @@ grep -q 'memory: 128Mi'                   "$TMP/default.yaml" || fail "default r
 grep -qE 'cpu: "?1"?$'                    "$TMP/default.yaml" || fail "default limits.cpu missing"
 grep -q 'memory: 512Mi'                   "$TMP/default.yaml" || fail "default limits.memory missing"
 grep -q 'kind: NetworkPolicy'             "$TMP/default.yaml" && fail "NetworkPolicy emitted when disabled"
+grep -q 'HTTP_ALLOW_PLAINTEXT'            "$TMP/default.yaml" && fail "plain HTTP allowed by default"
 pass "defaults"
+
+# --- plain HTTP gateway ---
+helm template decree "$CHART" --set tls.certSecret=decree-tls \
+  --set tls.gateway.allowPlaintext=true >"$TMP/plain.yaml"
+grep -A1 'HTTP_ALLOW_PLAINTEXT' "$TMP/plain.yaml" | grep -q 'value: "1"' || fail "HTTP_ALLOW_PLAINTEXT not set"
+pass "plain HTTP gateway"
 
 # --- NetworkPolicy enabled ---
 helm template decree "$CHART" \

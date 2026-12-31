@@ -66,16 +66,9 @@ func NewGateway(ctx context.Context, httpPort, grpcAddr string, opts ...GatewayO
 	// Build gateway-listener TLS config when WithGatewayServerTLS is set.
 	var serverTLSCfg *tls.Config
 	if o.serverTLS != nil {
-		if _, err := tls.LoadX509KeyPair(o.serverTLS.CertFile, o.serverTLS.KeyFile); err != nil {
+		var err error
+		if serverTLSCfg, err = o.serverTLS.listenerConfig(); err != nil {
 			return nil, fmt.Errorf("build gateway server TLS: %w", err)
-		}
-		minVer := tlsMinVersion()
-		serverTLSCfg = &tls.Config{
-			GetCertificate: certLoader(o.serverTLS.CertFile, o.serverTLS.KeyFile),
-			MinVersion:     minVer,
-		}
-		if minVer == tls.VersionTLS12 {
-			serverTLSCfg.CipherSuites = tls12CipherSuites
 		}
 	}
 
@@ -199,7 +192,7 @@ func NewGateway(ctx context.Context, httpPort, grpcAddr string, opts ...GatewayO
 
 // Serve starts the HTTP gateway. Blocks until stopped.
 func (g *Gateway) Serve(ctx context.Context) error {
-	g.logger.InfoContext(ctx, "HTTP gateway listening", "port", strings.TrimPrefix(g.httpServer.Addr, ":"))
+	g.logger.InfoContext(ctx, "HTTP gateway listening", "port", strings.TrimPrefix(g.httpServer.Addr, ":"), "tls", g.serveTLS)
 	var err error
 	if g.serveTLS {
 		// Empty cert/key: GetCertificate on TLSConfig handles every handshake.

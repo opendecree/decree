@@ -145,19 +145,33 @@ func TestBuildGatewayOptions_TLS(t *testing.T) {
 	cfg.InsecureListen = false
 	gwTLS := &server.GatewayTLSConfig{CAFile: "ca.pem"}
 
-	got := buildGatewayOptions(cfg, discardLogger(), []byte(`{}`), gwTLS, nil)
+	got := buildGatewayOptions(cfg, discardLogger(), []byte(`{}`), gwTLS, &server.TLSConfig{}, nil)
 
 	assert.True(t, got.UseTLS)
 	assert.False(t, got.UseInsecure)
+	assert.True(t, got.HasServerTLS, "the HTTP listener must use TLS by default")
+	assert.False(t, got.HasPlaintextTerminator)
 	assert.False(t, got.HasUI)
-	assert.Len(t, got.Opts, 5, "4 base options + TLS option")
+	assert.Len(t, got.Opts, 6, "4 base options + TLS + ServerTLS")
+}
+
+func TestBuildGatewayOptions_TLSAllowPlaintextHTTP(t *testing.T) {
+	cfg := baseServerCfg()
+	cfg.HTTPAllowPlaintext = true
+
+	got := buildGatewayOptions(cfg, discardLogger(), []byte(`{}`), &server.GatewayTLSConfig{}, &server.TLSConfig{}, nil)
+
+	assert.True(t, got.UseTLS, "the gRPC dial must still use TLS")
+	assert.False(t, got.HasServerTLS)
+	assert.True(t, got.HasPlaintextTerminator)
+	assert.Len(t, got.Opts, 6, "4 base options + TLS + PlaintextTerminator")
 }
 
 func TestBuildGatewayOptions_Insecure(t *testing.T) {
 	cfg := baseServerCfg()
 	cfg.InsecureListen = true
 
-	got := buildGatewayOptions(cfg, discardLogger(), []byte(`{}`), nil, nil)
+	got := buildGatewayOptions(cfg, discardLogger(), []byte(`{}`), nil, nil, nil)
 
 	assert.False(t, got.UseTLS)
 	assert.True(t, got.UseInsecure)
@@ -171,7 +185,7 @@ func TestBuildGatewayOptions_UIWired(t *testing.T) {
 	cfg.InsecureListen = true
 	testFS := fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("<html/>")}}
 
-	got := buildGatewayOptions(cfg, discardLogger(), []byte(`{}`), nil, fs.FS(testFS))
+	got := buildGatewayOptions(cfg, discardLogger(), []byte(`{}`), nil, nil, fs.FS(testFS))
 
 	assert.True(t, got.HasUI, "non-nil uiFS must be wired into the option slice")
 	assert.Len(t, got.Opts, 7, "4 base options + Insecure + PlaintextTerminator + UI")
@@ -181,7 +195,7 @@ func TestBuildGatewayOptions_UIAbsent(t *testing.T) {
 	cfg := baseServerCfg()
 	cfg.InsecureListen = true
 
-	got := buildGatewayOptions(cfg, discardLogger(), []byte(`{}`), nil, nil)
+	got := buildGatewayOptions(cfg, discardLogger(), []byte(`{}`), nil, nil, nil)
 
 	assert.False(t, got.HasUI, "nil uiFS must not produce a WithUI option")
 	assert.Len(t, got.Opts, 6)

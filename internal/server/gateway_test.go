@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"crypto/tls"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -507,4 +509,48 @@ func TestClearWriteDeadlineMiddleware_StreamingPath(t *testing.T) {
 	h.ServeHTTP(w, req)
 	assert.True(t, called, "inner handler must still be called for streaming paths")
 	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+// With mTLS, the gateway presents its own client certificate to the gRPC server.
+// It must therefore demand one from HTTP clients too, or it would let anyone in.
+func TestNewGateway_ServerTLSRequiresClientCert(t *testing.T) {
+	dir := t.TempDir()
+	serverBundle := genCertBundle(t, "localhost", false)
+	serverCA, certFile, keyFile := serverBundle.writeFiles(t, dir, "gw")
+	clientBundle := genCertBundle(t, "client", true)
+	clientCA, clientCert, clientKey := clientBundle.writeFiles(t, dir, "client")
+
+	gw, err := NewGateway(context.Background(), "8080", "localhost:9090",
+		WithGatewayInsecure(),
+		WithGatewayServerTLS(&TLSConfig{CertFile: certFile, KeyFile: keyFile, ClientCAFile: clientCA}),
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() { gw.Shutdown(context.Background()) })
+
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	go func() { _ = gw.httpServer.ServeTLS(lis, "", "") }()
+
+	roots, err := loadCAPool(serverCA)
+	require.NoError(t, err)
+	get := func(certs ...tls.Certificate) error {
+		client := &http.Client{
+			Timeout: 5 * time.Second,
+			Transport: &http.Transport{TLSClientConfig: &tls.Config{
+				RootCAs: roots, ServerName: "localhost", Certificates: certs, MinVersion: tls.VersionTLS13,
+			}},
+		}
+		defer client.CloseIdleConnections()
+		resp, err := client.Get("https://" + lis.Addr().String() + "/not-found")
+		if err != nil {
+			return err
+		}
+		return resp.Body.Close()
+	}
+
+	require.ErrorContains(t, get(), "certificate required")
+
+	cert, err := tls.LoadX509KeyPair(clientCert, clientKey)
+	require.NoError(t, err)
+	require.NoError(t, get(cert))
 }

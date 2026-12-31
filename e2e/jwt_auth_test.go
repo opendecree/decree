@@ -15,6 +15,7 @@ package e2e
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -170,6 +171,38 @@ func TestJWTExpiredToken(t *testing.T) {
 	expired := jwtClientWithToken(t, conn, issuer.mustSignExpired(t, "superadmin"))
 	_, err = expired.admin.ListSchemas(ctx)
 	require.ErrorIs(t, err, adminclient.ErrUnauthenticated, "expired token must be rejected")
+}
+
+// TestJWTGatewayHTTPS verifies that a server with TLS enabled also starts its
+// HTTP gateway, serves it over HTTPS only, and enforces authentication there.
+func TestJWTGatewayHTTPS(t *testing.T) {
+	if jwtServiceAddr() == "" {
+		t.Skip("skip: SERVICE_JWT_ADDR not set — run via `make e2e-jwt`")
+	}
+
+	issuer := newJWTIssuer(t)
+	client := &http.Client{
+		Timeout:   10 * time.Second,
+		Transport: &http.Transport{TLSClientConfig: issuer.clientTLS(t)},
+	}
+	t.Cleanup(client.CloseIdleConnections)
+	get := func(scheme, token string) int {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, scheme+"://"+jwtGatewayAddr()+"/v1/schemas", nil)
+		require.NoError(t, err)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := client.Do(req)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	token := issuer.mustSign(t, "superadmin")
+	assert.Equal(t, http.StatusOK, get("https", token))
+	assert.Equal(t, http.StatusUnauthorized, get("https", ""))
+	assert.Equal(t, http.StatusBadRequest, get("http", ""), "plaintext HTTP must be refused")
 }
 
 // TestJWTServerInfo verifies that the service-jwt reports jwt_auth=true.

@@ -437,7 +437,10 @@ func run() int {
 		if cfg.GatewayTrustedProxy {
 			logger.WarnContext(ctx, "DECREE_GATEWAY_TRUSTED_PROXY=1 set — gateway will forward client-supplied auth headers; ensure a trusted proxy enforces authentication upstream")
 		}
-		gwBuild := buildGatewayOptions(cfg, logger, openAPISpec, gwTLS, uiFS)
+		if cfg.HTTPAllowPlaintext && !cfg.InsecureListen {
+			logger.WarnContext(ctx, "HTTP_ALLOW_PLAINTEXT=1 set — HTTP gateway serves plaintext; ensure a proxy in front of it handles TLS")
+		}
+		gwBuild := buildGatewayOptions(cfg, logger, openAPISpec, gwTLS, serverTLS, uiFS)
 		gw, err = server.NewGateway(ctx, cfg.HTTPPort, fmt.Sprintf("localhost:%s", cfg.GRPCPort), gwBuild.Opts...)
 		if err != nil {
 			logger.ErrorContext(ctx, "failed to create HTTP gateway", "error", err)
@@ -520,6 +523,7 @@ type serverConfig struct {
 	ConfigMaxDocBytes           int
 	ConfigMaxFieldValueBytes    int
 	InsecureListen              bool
+	HTTPAllowPlaintext          bool
 	TLSCertFile                 string
 	TLSKeyFile                  string
 	TLSClientCAFile             string
@@ -635,6 +639,7 @@ func loadConfig() serverConfig {
 		ConfigMaxDocBytes:           parseEnvInt("CONFIG_MAX_DOC_BYTES", 5*1024*1024),
 		ConfigMaxFieldValueBytes:    parseEnvInt("CONFIG_MAX_FIELD_VALUE_BYTES", 1*1024*1024),
 		InsecureListen:              getEnv("INSECURE_LISTEN", "") == "1",
+		HTTPAllowPlaintext:          getEnv("HTTP_ALLOW_PLAINTEXT", "") == "1",
 		TLSCertFile:                 getEnv("TLS_CERT_FILE", ""),
 		TLSKeyFile:                  getEnv("TLS_KEY_FILE", ""),
 		TLSClientCAFile:             getEnv("TLS_CLIENT_CA_FILE", ""),

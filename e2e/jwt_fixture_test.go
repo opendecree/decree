@@ -30,6 +30,14 @@ func jwtServiceAddr() string {
 	return os.Getenv("SERVICE_JWT_ADDR")
 }
 
+// jwtGatewayAddr returns the address of the JWT-mode service's HTTP gateway.
+func jwtGatewayAddr() string {
+	if addr := os.Getenv("SERVICE_JWT_HTTP_ADDR"); addr != "" {
+		return addr
+	}
+	return "localhost:8081"
+}
+
 // jwksServerAddr returns the HTTP address of the jwks-server admin API.
 func jwksServerAddr() string {
 	if addr := os.Getenv("JWKS_SERVER_ADDR"); addr != "" {
@@ -43,18 +51,10 @@ func jwksServerAddr() string {
 func dialJWTService(t *testing.T, issuer *jwtIssuer) *grpc.ClientConn {
 	t.Helper()
 	addr := jwtServiceAddr()
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(issuer.tlsCert(t)) {
-		t.Fatal("jwks-server returned no usable TLS certificate")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	conn, err := grpc.DialContext(ctx, addr,
-		grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
-			RootCAs:    roots,
-			ServerName: "localhost",
-			MinVersion: tls.VersionTLS13,
-		})),
+		grpc.WithTransportCredentials(credentials.NewTLS(issuer.clientTLS(t))),
 		grpc.WithBlock(),
 	)
 	if err != nil {
@@ -90,6 +90,16 @@ func newJWTIssuer(t *testing.T) *jwtIssuer {
 	}
 
 	return &jwtIssuer{baseURL: baseURL, hc: hc}
+}
+
+// clientTLS returns a client config that trusts only the generated certificate.
+func (j *jwtIssuer) clientTLS(t *testing.T) *tls.Config {
+	t.Helper()
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(j.tlsCert(t)) {
+		t.Fatal("jwks-server returned no usable TLS certificate")
+	}
+	return &tls.Config{RootCAs: roots, ServerName: "localhost", MinVersion: tls.VersionTLS13}
 }
 
 // tlsCert returns the certificate that jwks-server generated for the service.

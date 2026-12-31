@@ -171,6 +171,10 @@ spec:
             - name: TLS_GATEWAY_SERVER_NAME
               value: {{ .Values.tls.gateway.serverName | quote }}
             {{- end }}
+            {{- if .Values.tls.gateway.allowPlaintext }}
+            - name: HTTP_ALLOW_PLAINTEXT
+              value: "1"
+            {{- end }}
             {{- if .Values.tls.gateway.clientCertSecret }}
             - name: TLS_GATEWAY_CLIENT_CERT_FILE
               value: /etc/decree/tls/gateway-client/tls.crt

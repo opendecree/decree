@@ -95,6 +95,7 @@ func WithGatewayTrustedProxy() GatewayOption {
 // WithGatewayServerTLS enables HTTPS on the gateway's inbound HTTP listener.
 // The gateway serves TLS-terminated HTTPS to clients, independent of the
 // outbound gRPC dial configuration (WithGatewayTLS / WithGatewayInsecure).
+// When ClientCAFile is set, clients must present a certificate signed by it.
 // Certificates are reloaded from disk on every TLS handshake.
 func WithGatewayServerTLS(cfg *TLSConfig) GatewayOption {
 	return func(o *gatewayOptions) { o.serverTLS = cfg }

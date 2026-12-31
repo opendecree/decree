@@ -79,6 +79,9 @@ tls:
     serverName: ""
     # Secret containing tls.crt + tls.key for the gateway to present as a client cert (mTLS).
     clientCertSecret: ""
+    # The REST gateway serves HTTPS with certSecret. Set to true to serve plain HTTP
+    # instead, only when a proxy or ingress in front of it handles TLS.
+    allowPlaintext: false
 
 # --- gRPC server options ---
 
