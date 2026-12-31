@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -216,13 +217,48 @@ func TestMemoryStore_UpsertUsageStats_InsertAndUpdate(t *testing.T) {
 	assert.Equal(t, laterTime, *stats[0].LastReadAt)
 }
 
-func TestMemoryStore_GetUnusedFields_ReturnsEmpty(t *testing.T) {
+func TestMemoryStore_GetUnusedFields(t *testing.T) {
 	ctx := context.Background()
-	s := newTestMemoryStore()
+	since := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
+	s := NewMemoryStore(WithMemoryTenantFields(func(_ context.Context, tenantID string) ([]string, error) {
+		assert.Equal(t, "t1", tenantID)
+		return []string{"never", "before", "at", "after", "before-and-after", "other-tenant"}, nil
+	}))
+	for _, r := range []struct {
+		tenant, field string
+		readAt        time.Time
+	}{
+		{"t1", "before", since.Add(-time.Second)},
+		{"t1", "at", since},
+		{"t1", "after", since.Add(time.Second)},
+		{"t1", "before-and-after", since.Add(time.Hour)},
+		{"t1", "before-and-after", since.Add(-time.Hour)},
+		{"t2", "other-tenant", since.Add(time.Hour)},
+	} {
+		require.NoError(t, s.UpsertUsageStats(ctx, UpsertUsageStatsParams{
+			TenantID: r.tenant, FieldPath: r.field, PeriodStart: r.readAt.Truncate(time.Hour), ReadCount: 1, LastReadAt: r.readAt,
+		}))
+	}
 
-	paths, err := s.GetUnusedFields(ctx, GetUnusedFieldsParams{TenantID: "t1", Since: time.Now()})
+	paths, err := s.GetUnusedFields(ctx, GetUnusedFieldsParams{TenantID: "t1", Since: since})
 	require.NoError(t, err)
-	assert.Empty(t, paths)
+	assert.Equal(t, []string{"before", "never", "other-tenant"}, paths)
+}
+
+func TestMemoryStore_GetUnusedFields_Errors(t *testing.T) {
+	ctx := context.Background()
+	arg := GetUnusedFieldsParams{TenantID: "t1", Since: time.Now()}
+
+	// Without schema data, an empty list would wrongly mean "no unused fields".
+	_, err := NewMemoryStore().GetUnusedFields(ctx, arg)
+	require.ErrorContains(t, err, "not connected to a schema store")
+
+	errLookup := errors.New("lookup failed")
+	s := NewMemoryStore(WithMemoryTenantFields(func(context.Context, string) ([]string, error) {
+		return nil, errLookup
+	}))
+	_, err = s.GetUnusedFields(ctx, arg)
+	require.ErrorIs(t, err, errLookup)
 }
 
 func TestMemoryStore_QueryWriteLog_KeysetCursor(t *testing.T) {

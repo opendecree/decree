@@ -219,7 +219,7 @@ Pre-commit invalidation fires on all four write paths: `SetField`, `SetFields`, 
 
 ## Connected In-Memory Stores
 
-`internal/memstore.New()` connects the schema, config and audit memory stores so they act like one database: config reads tenants, schemas and field locks from the schema store, new tenants' default values go to the config store, and all audit entries go to the audit store. `RunInTx` on the schema and config stores holds a lock for the whole transaction. Always wire `STORAGE_BACKEND=memory` and tests of the full stack through this package; stores created on their own do not see each other's data. Not covered: `GetUnusedFields` always returns nothing in memory mode.
+`internal/memstore.New()` connects the schema, config and audit memory stores so they act like one database: config reads tenants, schemas and field locks from the schema store, new tenants' default values go to the config store, and all audit entries go to the audit store. `RunInTx` on the schema and config stores holds a lock for the whole transaction. Always wire `STORAGE_BACKEND=memory` and tests of the full stack through this package; stores created on their own do not see each other's data. The audit store gets a tenant's schema fields from the schema store for `GetUnusedFields`; an audit store created on its own returns an error for that call.
 
 ## Per-Call Default Timeout (#458)
 
