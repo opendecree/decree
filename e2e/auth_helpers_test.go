@@ -49,6 +49,10 @@ type clients struct {
 	// delete) that should not depend on the role-under-test having access
 	// to create it.
 	bootstrapAdmin *adminclient.Client
+
+	// rescope returns clients with the same role and kind of authentication
+	// (headers or JWT) but a different tenant scope.
+	rescope func(t *testing.T, tenantIDs ...string) *clients
 }
 
 // scopedClients returns SDK clients with x-role and x-tenant-id metadata
@@ -83,6 +87,10 @@ func scopedClients(t *testing.T, conn *grpc.ClientConn, role roleName, tenantIDs
 		role:           role,
 		tenantIDs:      tenantIDs,
 		bootstrapAdmin: bootstrapAdmin,
+		rescope: func(t *testing.T, ids ...string) *clients {
+			t.Helper()
+			return scopedClients(t, conn, role, ids...)
+		},
 	}
 }
 
@@ -116,6 +124,9 @@ func isAuthDenied(err error) bool {
 	if errors.Is(err, adminclient.ErrPermissionDenied) {
 		return true
 	}
+	if isUnauthenticated(err) {
+		return true
+	}
 	// adminclient SDK maps codes.NotFound → adminclient.ErrNotFound (a plain sentinel,
 	// not a gRPC status). Accept it as an auth denial: tenant-scoped RPCs return
 	// NotFound for access denials to prevent slug enumeration (decree#454).
@@ -127,6 +138,12 @@ func isAuthDenied(err error) bool {
 		return false
 	}
 	return st.Code() == codes.PermissionDenied || st.Code() == codes.Unauthenticated || st.Code() == codes.NotFound
+}
+
+// isUnauthenticated reports whether the caller's identity was rejected or never
+// sent, as opposed to a known caller being refused.
+func isUnauthenticated(err error) bool {
+	return errors.Is(err, configclient.ErrUnauthenticated) || errors.Is(err, adminclient.ErrUnauthenticated)
 }
 
 // matrixFixture is a shared schema + tenant used by matrix cells that need

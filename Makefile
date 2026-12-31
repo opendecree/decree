@@ -169,7 +169,8 @@ e2e:
 
 ## e2e-jwt: Run JWT-auth e2e tests (docker compose lifecycle, service-jwt on :9091)
 e2e-jwt:
-	$(call build-stack,service-jwt jwks-server)
+	$(call build-stack,service-jwt)
+	docker compose build jwks-server
 	docker compose up -d --wait service-jwt
 	cd e2e && SERVICE_JWT_ADDR=localhost:9091 JWKS_SERVER_ADDR=localhost:8090 \
 	  go test -tags=e2e -run TestJWT -v -race -count=1 ./... || (cd .. && docker compose down -v && exit 1)

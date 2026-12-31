@@ -106,6 +106,9 @@ services:
     environment:
       PORT: "8090"
       ISSUER: "decree-e2e"
+      TLS_DIR: "/tls"
+    volumes:
+      - jwt-tls:/tls
     ports:
       - "8090:8090"
     healthcheck:
@@ -135,21 +138,24 @@ services:
       DB_READ_URL: "postgres://centralconfig:localdev@postgres:5432/centralconfig?sslmode=disable"
       REDIS_URL: "redis://redis:6379"
       ENABLE_SERVICES: "schema,config,audit"
-      HTTP_PORT: "8080"
       USAGE_FLUSH_INTERVAL: "1s"
-      INSECURE_LISTEN: "1"
+      # SDK clients only send bearer tokens over TLS. jwks-server generates the
+      # certificate. The HTTP gateway is off: the JWT suite only uses gRPC.
+      TLS_CERT_FILE: "/tls/tls.crt"
+      TLS_KEY_FILE: "/tls/tls.key"
       ENABLE_REFLECTION: "1"
       SCHEMA_MAX_FIELDS: "100"
       SCHEMA_MAX_DOC_BYTES: "4096"
       SCHEMA_MAX_REMOVE_FIELDS: "5"
       CONFIG_MAX_LIST_LEN: "5"
       GRPC_MAX_RECV_MSG_BYTES: "65536"
-      DECREE_GATEWAY_TRUSTED_PROXY: "1"
       JWT_JWKS_URL: "http://jwks-server:8090/.well-known/jwks.json"
       JWT_ISSUER: "decree-e2e"
+    volumes:
+      - jwt-tls:/tls:ro
     ports:
       - "9091:9090"
-      - "8081:8080"
 
 volumes:
   pgdata:
+  jwt-tls:

@@ -6,21 +6,33 @@
 //	POST /admin/sign        — mint a JWT signed by the active key
 //	POST /admin/rotate      — add a new signing key (old key stays in JWKS)
 //	GET  /admin/health      — liveness probe
+//	GET  /admin/tls-cert    — the generated TLS certificate (see below)
 //
-// All key material lives in memory. The server is not suitable for production.
+// At startup it also writes a self-signed certificate and key to TLS_DIR, when
+// set, for the decree server under test. SDK clients refuse to send bearer
+// tokens without TLS, and generating the pair keeps private keys out of the repo.
+//
+// JWT signing keys live in memory. The server is not suitable for production.
 package main
 
 import (
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"log"
+	"math/big"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
@@ -64,6 +76,16 @@ func main() {
 	port := listenPort()
 
 	mux := http.NewServeMux()
+	if dir := os.Getenv("TLS_DIR"); dir != "" {
+		certPEM, err := writeTLSPair(dir)
+		if err != nil {
+			log.Fatalf("write TLS pair: %v", err)
+		}
+		mux.HandleFunc("/admin/tls-cert", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/x-pem-file")
+			_, _ = w.Write(certPEM)
+		})
+	}
 	mux.HandleFunc("/.well-known/jwks.json", handleJWKS)
 	mux.HandleFunc("/admin/sign", makeSignHandler(issuer))
 	mux.HandleFunc("/admin/rotate", handleRotate)
@@ -99,6 +121,46 @@ func generateKey() (*keyEntry, error) {
 	kid := "key-" + strconv.Itoa(kidCounter)
 	mu.Unlock()
 	return &keyEntry{kid: kid, key: k}, nil
+}
+
+// writeTLSPair writes a self-signed tls.crt and tls.key for localhost to dir and
+// returns the certificate, which clients trust directly as their root.
+func writeTLSPair(dir string) ([]byte, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("generate key: %w", err)
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
+	if err != nil {
+		return nil, fmt.Errorf("generate serial: %w", err)
+	}
+	now := time.Now()
+	tmpl := &x509.Certificate{
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: "decree-e2e"},
+		DNSNames:     []string{"localhost"},
+		NotBefore:    now.Add(-time.Hour),
+		NotAfter:     now.AddDate(1, 0, 0),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+	if err != nil {
+		return nil, fmt.Errorf("create certificate: %w", err)
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, fmt.Errorf("marshal key: %w", err)
+	}
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+	if err := os.WriteFile(filepath.Join(dir, "tls.key"), keyPEM, 0o600); err != nil {
+		return nil, fmt.Errorf("write key: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tls.crt"), certPEM, 0o644); err != nil {
+		return nil, fmt.Errorf("write certificate: %w", err)
+	}
+	return certPEM, nil
 }
 
 // --- handlers ---
