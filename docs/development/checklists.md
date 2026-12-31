@@ -103,6 +103,7 @@ procedure" exactly; the outline:
 - [ ] Version endpoint reports correct version (once Docker version fix is in)
 - [ ] Edit release notes if needed: `gh release edit v{X.Y.Z} --notes "..."`
 - [ ] Milestone auto-closed by CI (verify)
+- [ ] Version table updated: "Current Versions" in [RELEASING.md](https://github.com/opendecree/.github/blob/main/RELEASING.md#current-versions)
 
 ## Supply-chain pinning policy
 
