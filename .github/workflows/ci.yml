@@ -379,9 +379,9 @@ jobs:
           cd sdk/configwatcher && go test ./... -count=1 -coverprofile=../../cov-configwatcher.out -covermode=atomic & pids+=($!)
           cd sdk/grpctransport && go test ./... -count=1 -coverprofile=../../cov-grpctransport.out -covermode=atomic & pids+=($!)
           cd sdk/tools && go test ./... -count=1 -coverprofile=../../cov-tools.out -covermode=atomic & pids+=($!)
-          cd sdk/contrib/viper && go test ./... -count=1 -coverprofile=../../cov-contrib-viper.out -covermode=atomic & pids+=($!)
-          cd sdk/contrib/envconfig && go test ./... -count=1 -coverprofile=../../cov-contrib-envconfig.out -covermode=atomic & pids+=($!)
-          cd sdk/contrib/koanf && go test ./... -count=1 -coverprofile=../../cov-contrib-koanf.out -covermode=atomic & pids+=($!)
+          cd sdk/contrib/viper && go test ./... -count=1 -coverprofile=../../../cov-contrib-viper.out -covermode=atomic & pids+=($!)
+          cd sdk/contrib/envconfig && go test ./... -count=1 -coverprofile=../../../cov-contrib-envconfig.out -covermode=atomic & pids+=($!)
+          cd sdk/contrib/koanf && go test ./... -count=1 -coverprofile=../../../cov-contrib-koanf.out -covermode=atomic & pids+=($!)
           cd contrib/decree-docs && go test ./... -count=1 -coverprofile=../../cov-decree-docs.out -covermode=atomic & pids+=($!)
           cd cmd/decree && go test ./... -count=1 -coverprofile=../../cov-decree.out -covermode=atomic & pids+=($!)
           fail=0
@@ -403,7 +403,8 @@ jobs:
         run: |
           echo "mode: atomic" > coverage.out
           for f in cov-configclient.out cov-adminclient.out cov-configwatcher.out cov-grpctransport.out cov-tools.out cov-contrib-viper.out cov-contrib-envconfig.out cov-contrib-koanf.out cov-decree-docs.out cov-decree.out; do
-            [ -f "$f" ] && grep -v "^mode:" "$f" >> coverage.out || true
+            [ -s "$f" ] || { echo "::error::missing coverage profile: $f"; exit 1; }
+            grep -v "^mode:" "$f" >> coverage.out || true
           done
 
       - name: Upload coverage to Codecov
