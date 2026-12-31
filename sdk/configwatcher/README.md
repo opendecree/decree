@@ -15,6 +15,7 @@ conn, _ := grpctransport.Dial("localhost:50051", grpctransport.WithInsecure())
 w, _ := grpctransport.NewWatcher(conn, tenantID,
     grpctransport.WithSubject("myapp"),
     grpctransport.WithRole("user"),
+    grpctransport.WithTenantID(tenantID),
 )
 
 // Register fields before Start — each returns (*Value[T], error).

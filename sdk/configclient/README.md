@@ -17,6 +17,7 @@ conn, _ := grpctransport.Dial("localhost:50051", grpctransport.WithInsecure())
 client, _ := grpctransport.NewConfigClient(conn,
     grpctransport.WithSubject("myapp"),
     grpctransport.WithRole("user"),
+    grpctransport.WithTenantID(tenantID),
 )
 
 ctx := context.Background()
@@ -27,10 +28,10 @@ debug, _    := client.GetBool(ctx, tenantID, "app.debug")
 timeout, _  := client.GetDuration(ctx, tenantID, "jobs.timeout")
 
 // Typed writes.
-_ = client.SetBool(ctx, tenantID, "app.debug", true)
+_, _ = client.SetBool(ctx, tenantID, "app.debug", true)
 
 // Batch write.
-_ = client.SetMany(ctx, tenantID, map[string]string{
+_, _ = client.SetMany(ctx, tenantID, map[string]string{
     "app.name":  "MyApp",
     "app.debug": "false",
 }, "initial seed")
@@ -55,7 +56,7 @@ Use `GetForUpdate` + `LockedValue.Set` to perform a read-modify-write without lo
 
 ```go
 lv, _ := client.GetForUpdate(ctx, tenantID, "counters.visits")
-_ = lv.Set(ctx, strconv.Itoa(visits+1))
+_, _ = lv.Set(ctx, strconv.Itoa(visits+1))
 ```
 
 Or use the higher-level helper that retries on conflict:

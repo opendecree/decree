@@ -3,7 +3,7 @@
 # Scenario: one schema with 2 fields, one tenant, basic config values.
 # Use this for quick smoke tests or getting started.
 #
-# Load: decree seed fixtures/minimal.yaml
+# Load: decree seed fixtures/minimal.yaml --auto-publish
 
 spec_version: v1
 

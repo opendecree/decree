@@ -4,7 +4,7 @@
 # but zero config values set. Tests the blank-slate state where
 # every field shows its default or null.
 #
-# Load: decree seed fixtures/empty.yaml
+# Load: decree seed fixtures/empty.yaml --auto-publish
 
 spec_version: v1
 

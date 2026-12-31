@@ -22,7 +22,7 @@
 #   This fixture mostly aligns them for simplicity, but real schemas often
 #   tag fields across multiple path groups.
 #
-# Load: decree seed fixtures/showcase.yaml
+# Load: decree seed fixtures/showcase.yaml --auto-publish
 
 spec_version: v1
 

@@ -138,7 +138,7 @@ schema:
 
 ```bash
 # App release pipeline
-decree seed schema.seed.yaml
+decree seed schema.seed.yaml --auto-publish
 ```
 
 **`org1.config.seed.yaml`** — ships with each tenant's deploy pipeline:
@@ -219,7 +219,14 @@ Schema default (field default in YAML)   →  used if no value set
 Your application reads config via the SDK, unaware of whether values came from git or runtime overrides:
 
 ```go
-client := configclient.New(rpc, configclient.WithSubject("myapp"))
+client, err := grpctransport.NewConfigClient(conn,
+    grpctransport.WithSubject("myapp"),
+    grpctransport.WithRole("user"),
+    grpctransport.WithTenantID(tenantID),
+)
+if err != nil {
+    log.Fatal(err)
+}
 
 feeRate, _ := client.GetFloat(ctx, tenantID, "payments.fee_rate")
 currency, _ := client.Get(ctx, tenantID, "payments.currency")
@@ -228,9 +235,19 @@ currency, _ := client.Get(ctx, tenantID, "payments.currency")
 For live updates without restarting:
 
 ```go
-w := configwatcher.New(conn, tenantID)
-feeRate := w.Float("payments.fee_rate", 0.01)
-w.Start(ctx)
+w, err := grpctransport.NewWatcher(conn, tenantID,
+    grpctransport.WithSubject("myapp"),
+    grpctransport.WithRole("user"),
+    grpctransport.WithTenantID(tenantID),
+)
+if err != nil {
+    log.Fatal(err)
+}
+feeRate, _ := w.Float("payments.fee_rate", 0.01)
+if err := w.Start(ctx); err != nil {
+    log.Fatal(err)
+}
+defer w.Close()
 
 // feeRate.Get() always returns the latest value
 ```

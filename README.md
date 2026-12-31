@@ -36,17 +36,19 @@ Write a schema once:
 
 ```yaml
 # payments.decree.schema.yaml
+spec_version: "v1"
+name: payments
 fields:
   payments.fee:
     type: number
     constraints:
-      min: 0.0
-      max: 1.0
+      minimum: 0
+      maximum: 1
   payments.retries:
     type: integer
     constraints:
-      min: 1
-      max: 10
+      minimum: 1
+      maximum: 10
   payments.enabled:
     type: bool
 ```
@@ -55,7 +57,8 @@ Get typed, validated reads in every language:
 
 ```go
 // Go
-client := grpctransport.NewConfigClient(conn, grpctransport.WithSubject("myapp"))
+client, _ := grpctransport.NewConfigClient(conn, grpctransport.WithSubject("myapp"),
+    grpctransport.WithRole("user"), grpctransport.WithTenantID(tenantID))
 fee, _     := client.GetFloat(ctx, tenantID, "payments.fee")     // float64
 retries, _ := client.GetInt(ctx, tenantID, "payments.retries")   // int64
 enabled, _ := client.GetBool(ctx, tenantID, "payments.enabled")  // bool
@@ -71,7 +74,7 @@ with ConfigClient("localhost:9090", subject="myapp") as client:
 
 ```typescript
 // TypeScript
-const client = new ConfigClient("localhost:9090", { subject: "myapp" });
+const client = new ConfigClient("localhost:9090", { subject: "myapp", insecure: true }); // local server without TLS
 const fee     = await client.get(tenantId, "payments.fee", Number);
 const retries = await client.get(tenantId, "payments.retries", Number);
 const enabled = await client.get(tenantId, "payments.enabled", Boolean);
@@ -178,12 +181,14 @@ The core SDK modules require **Go 1.22+** and have zero external dependencies. T
 
 ```go
 // configclient — application runtime reads and writes
-client := grpctransport.NewConfigClient(conn, grpctransport.WithSubject("myapp"))
+client, _ := grpctransport.NewConfigClient(conn, grpctransport.WithSubject("myapp"),
+    grpctransport.WithRole("user"), grpctransport.WithTenantID(tenantID))
 val, _ := client.GetInt(ctx, tenantID, "payments.retries")
 
 // configwatcher — live typed values with auto-reconnect
-w := grpctransport.NewWatcher(conn, tenantID, grpctransport.WithSubject("myapp"))
-fee := w.Float("payments.fee", 0.01)
+w, _ := grpctransport.NewWatcher(conn, tenantID, grpctransport.WithSubject("myapp"),
+    grpctransport.WithRole("user"), grpctransport.WithTenantID(tenantID))
+fee, _ := w.Float("payments.fee", 0.01)
 w.Start(ctx)
 fmt.Println(fee.Get()) // always fresh
 ```
@@ -223,7 +228,7 @@ Docs: [decree-python](https://github.com/opendecree/decree-python)
 ```typescript
 import { ConfigClient } from "@opendecree/sdk";
 
-const client = new ConfigClient("localhost:9090", { subject: "myapp" });
+const client = new ConfigClient("localhost:9090", { subject: "myapp", insecure: true }); // local server without TLS
 const retries = await client.get("tenant-id", "payments.retries", Number);
 
 const watcher = client.watch("tenant-id");
@@ -261,11 +266,14 @@ cd quickstart && go run .   # run any example
 ```bash
 go install github.com/opendecree/decree/cmd/decree@v0.12.0-alpha.6
 
-decree schema list
-decree schema import --publish decree.schema.yaml  # import + auto-publish
+export DECREE_SUBJECT=admin
+export DECREE_INSECURE=true                       # local server without TLS
 
-decree tenant create --name acme --schema payroll-service --schema-version 1
-decree config set acme payments.fee 0.5%          # use tenant name or UUID
+decree schema import --publish payments.decree.schema.yaml  # import + auto-publish
+decree schema list                                 # shows the schema ID
+
+decree tenant create --name acme --schema <schema-id> --schema-version 1
+decree config set acme payments.fee 0.005         # use tenant name or UUID
 decree config get-all acme
 decree config versions acme
 decree config rollback acme 2
@@ -275,20 +283,20 @@ decree lock set acme payments.currency             # lock field
 decree audit query --tenant acme --since 24h
 
 # Power tools
-decree seed fixtures/billing.yaml                 # bootstrap from a fixture
+decree seed fixtures/billing.yaml --auto-publish  # bootstrap from a fixture
 decree dump acme > backup.yaml                    # full tenant backup
 decree diff acme 1 2                              # diff two config versions
 decree diff --old v1.yaml --new v2.yaml           # diff two files
-decree docgen payroll-service                      # use schema name or UUID
+decree docgen payments                             # use schema name or UUID
 decree validate --schema decree.schema.yaml --config decree.config.yaml
 ```
 
-Global flags: `--server`, `--subject`, `--role`, `--output table|json|yaml`, `--wait`, `--wait-timeout`
+Global flags: `--server`, `--subject`, `--role`, `--insecure`, `--output table|json|yaml`, `--wait`, `--wait-timeout`
 
 Use `--wait` in Docker/Kubernetes init containers to wait for the server to be ready:
 
 ```bash
-decree seed examples/seed.yaml --server decree:9090 --wait --wait-timeout 60s
+decree seed examples/seed.yaml --auto-publish --server decree:9090 --wait --wait-timeout 60s
 ```
 
 ### REST API

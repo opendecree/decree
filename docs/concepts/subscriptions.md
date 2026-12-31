@@ -76,17 +76,24 @@ When `FieldPaths` is empty, you receive all changes for the tenant.
 For Go applications, the `configwatcher` SDK provides a higher-level abstraction over raw subscriptions. It handles connection management, initial value loading, and typed access:
 
 ```go
-w := configwatcher.New(conn, tenantID,
-    configwatcher.WithSubject("myapp"),
+w, err := grpctransport.NewWatcher(conn, tenantID,
+    grpctransport.WithSubject("myapp"),
+    grpctransport.WithRole("user"),
+    grpctransport.WithTenantID(tenantID),
 )
+if err != nil {
+    log.Fatal(err)
+}
 
 // Register typed fields with defaults
-feeRate := w.Float("payments.fee_rate", 0.01)
-enabled := w.Bool("payments.enabled", false)
-timeout := w.Duration("payments.timeout", 30*time.Second)
+feeRate, _ := w.Float("payments.fee_rate", 0.01)
+enabled, _ := w.Bool("payments.enabled", false)
+timeout, _ := w.Duration("payments.timeout", 30*time.Second)
 
 // Start watching (loads current values, then subscribes)
-w.Start(ctx)
+if err := w.Start(ctx); err != nil {
+    log.Fatal(err)
+}
 defer w.Close()
 
 // Read current values — always fresh, never blocks

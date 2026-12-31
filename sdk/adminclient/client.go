@@ -24,7 +24,7 @@ type Client struct {
 //
 // Example (with grpctransport):
 //
-//	client := grpctransport.NewAdminClient(conn, grpctransport.WithSubject("admin"))
+//	client, err := grpctransport.NewAdminClient(conn, grpctransport.WithSubject("admin"), grpctransport.WithRole("superadmin"))
 //
 // Example (with explicit transports):
 //

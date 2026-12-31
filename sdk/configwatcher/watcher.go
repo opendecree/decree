@@ -8,7 +8,7 @@
 //
 // Example:
 //
-//	transport := grpctransport.NewConfigTransport(conn, grpctransport.WithSubject("myapp"))
+//	transport, _ := grpctransport.NewConfigTransport(conn, grpctransport.WithSubject("myapp"), grpctransport.WithRole("user"), grpctransport.WithTenantID("tenant-uuid"))
 //	w := configwatcher.New(transport, "tenant-uuid")
 //
 //	fee, _ := w.Float("payments.fee_rate", 0.01)
