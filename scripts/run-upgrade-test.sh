@@ -32,7 +32,8 @@ TMP_DIR=""
 cleanup() {
   docker rm -f "$PG_CONTAINER" "$REDIS_CONTAINER" "$OLD_SERVER" "$NEW_SERVER" 2>/dev/null || true
   docker network rm "$NETWORK" 2>/dev/null || true
-  [ -n "$TMP_DIR" ] && rm -rf "$TMP_DIR"
+  # Not `[ ... ] && rm`: when false, that would turn a clean exit into a failure.
+  if [ -n "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi
 }
 trap cleanup EXIT
 
@@ -51,14 +52,20 @@ wait_tcp() {
 }
 
 # ── 1. Find previous release tag ──────────────────────────────────────────────
+# Only a repo without releases may skip the test. Every other problem, such as a
+# failed gh call or a missing tag or image, must fail it.
 PREV_TAG=$(gh release list --repo opendecree/decree --limit 20 --json tagName,isDraft \
-  --jq '[.[] | select(.isDraft == false)] | .[0].tagName' 2>/dev/null || true)
+  --jq '[.[] | select(.isDraft == false)] | .[0].tagName // empty')
 
 if [ -z "$PREV_TAG" ]; then
   echo "No previous release found — skipping upgrade test."
   exit 0
 fi
 echo "Previous release: $PREV_TAG"
+if ! git rev-parse --quiet --verify "${PREV_TAG}^{commit}" >/dev/null; then
+  echo "ERROR: tag $PREV_TAG is not in this clone. Run 'git fetch --tags'." >&2
+  exit 1
+fi
 
 # ── 2. Extract previous migrations from git ───────────────────────────────────
 TMP_DIR=$(mktemp -d)
@@ -69,19 +76,20 @@ while IFS= read -r f; do
   [ -z "$f" ] && continue
   fname="${f##*/}"
   git show "${PREV_TAG}:${f}" > "${OLD_MIGRATIONS_DIR}/${fname}"
-done < <(git ls-tree --name-only "$PREV_TAG" db/migrations/ 2>/dev/null || true)
+done < <(git ls-tree --name-only "$PREV_TAG" db/migrations/)
 
 if [ -z "$(ls -A "$OLD_MIGRATIONS_DIR" 2>/dev/null)" ]; then
-  echo "No migrations in $PREV_TAG — skipping upgrade test."
-  exit 0
+  echo "ERROR: no migrations found in $PREV_TAG." >&2
+  exit 1
 fi
 echo "Old migrations: $(ls "$OLD_MIGRATIONS_DIR" | tr '\n' ' ')"
 
 # ── 3. Pull previous server image ─────────────────────────────────────────────
-PREV_IMAGE="ghcr.io/opendecree/decree:${PREV_TAG}"
+# Image tags have no leading "v", unlike the release tags.
+PREV_IMAGE="ghcr.io/opendecree/decree:${PREV_TAG#v}"
 if ! docker pull "$PREV_IMAGE"; then
-  echo "Image $PREV_IMAGE not available — skipping upgrade test."
-  exit 0
+  echo "ERROR: could not pull $PREV_IMAGE." >&2
+  exit 1
 fi
 
 # ── 4. Start postgres + redis ─────────────────────────────────────────────────
