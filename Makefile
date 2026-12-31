@@ -147,6 +147,11 @@ sync-migrations:
 
 # --- Integration tests ---
 
+# Compose reuses an existing decree-server image, even one built from older code,
+# so rebuild it before starting the stack (fast when nothing changed). Setting
+# SERVICE_IMAGE, as CI does, runs that image as it is.
+build-stack = $(if $(SERVICE_IMAGE),,docker compose build $(1))
+
 ## integration-test: Run Postgres integration tests via testcontainers (requires Docker)
 integration-test:
 	go test -tags=integration -v -race -count=1 -timeout=300s \
@@ -157,12 +162,14 @@ integration-test:
 
 ## e2e: Run end-to-end tests (docker compose lifecycle)
 e2e:
+	$(call build-stack,service)
 	docker compose up -d --wait service
 	cd e2e && go test -tags=e2e -v -race -count=1 ./... || (cd .. && docker compose down -v && exit 1)
 	docker compose down -v
 
 ## e2e-jwt: Run JWT-auth e2e tests (docker compose lifecycle, service-jwt on :9091)
 e2e-jwt:
+	$(call build-stack,service-jwt jwks-server)
 	docker compose up -d --wait service-jwt
 	cd e2e && SERVICE_JWT_ADDR=localhost:9091 JWKS_SERVER_ADDR=localhost:8090 \
 	  go test -tags=e2e -run TestJWT -v -race -count=1 ./... || (cd .. && docker compose down -v && exit 1)
@@ -178,6 +185,7 @@ upgrade-test:
 
 ## examples: Run SDK examples (docker compose lifecycle)
 examples:
+	$(call build-stack,service)
 	docker compose up -d --wait service
 	cd examples && make setup && make test || (cd .. && docker compose down -v && exit 1)
 	docker compose down -v
@@ -190,18 +198,21 @@ bench:
 
 ## bench-e2e: Run e2e benchmarks (docker compose lifecycle)
 bench-e2e:
+	$(call build-stack,service)
 	docker compose up -d --wait service
 	cd e2e && go test -tags=e2e -bench=. -benchmem -count=3 -run=^$$ -timeout=300s ./... || (cd .. && docker compose down -v && exit 1)
 	docker compose down -v
 
 ## stress: Run stress tests (docker compose lifecycle). CI=true uses short mode.
 stress:
+	$(call build-stack,service)
 	docker compose up -d --wait service
 	cd stress && go test -tags=stress -v $(if $(CI),-short,) -timeout=600s ./... || (cd .. && docker compose down -v && exit 1)
 	docker compose down -v
 
 ## chaos: Run chaos/fault-injection tests (docker compose lifecycle). Kills containers — destructive.
 chaos:
+	$(call build-stack,service)
 	docker compose up -d --wait service
 	cd chaos && go test -tags=chaos -v -timeout=300s ./... || (cd .. && docker compose down -v && exit 1)
 	docker compose down -v

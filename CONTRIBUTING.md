@@ -172,7 +172,7 @@ Unit tests use testify for assertions and mock interfaces for dependencies (stor
 make e2e
 ```
 
-Starts PostgreSQL, Redis, and the service via Docker Compose, runs e2e tests against the running service, and tears everything down.
+Builds the server image from your working tree, starts PostgreSQL, Redis, and the service via Docker Compose, runs e2e tests against the running service, and tears everything down. To test an existing image instead, set `SERVICE_IMAGE`.
 
 E2e tests are split by domain:
 - `schema_test.go` — schema lifecycle, YAML export/import
