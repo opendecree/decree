@@ -44,6 +44,15 @@ func (m *mockCache) GetNegative(_ context.Context, _ string, _ int32) (bool, err
 	return false, nil
 }
 
+// mockIdempotencyCache implements cache.IdempotencyCache for testing.
+type mockIdempotencyCache struct {
+	claimFn func(ctx context.Context, key string, ttl time.Duration) (bool, error)
+}
+
+func (m *mockIdempotencyCache) Claim(ctx context.Context, key string, ttl time.Duration) (bool, error) {
+	return m.claimFn(ctx, key, ttl)
+}
+
 // mockPublisher implements pubsub.Publisher for testing.
 type mockPublisher struct {
 	mock.Mock

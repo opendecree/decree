@@ -461,6 +461,13 @@ func TestRedisIdempotencyCache_RetriedClaimIsStillFirst(t *testing.T) {
 	assert.False(t, second)
 }
 
+func TestRedisIdempotencyCache_ClaimError(t *testing.T) {
+	c, mr := newTestRedisIdempotencyCache(t)
+	mr.Close() // force connection failure
+	_, err := c.Claim(context.Background(), "k1", time.Minute)
+	require.Error(t, err)
+}
+
 func TestRedisIdempotencyCache_ClaimOwnerLookupError(t *testing.T) {
 	c, mr := newTestRedisIdempotencyCache(t)
 	// SET NX leaves a non-string key alone, and GET then fails with WRONGTYPE.
