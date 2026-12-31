@@ -106,7 +106,9 @@ docker run -d --name "$REDIS_CONTAINER" --network "$NETWORK" \
   redis:7 redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru
 
 wait_tcp 127.0.0.1 5499 "postgres"
-until docker exec "$PG_CONTAINER" pg_isready -U centralconfig 2>/dev/null; do sleep 1; done
+# Check over TCP: on first start, Postgres runs a temporary server that only
+# listens on the Unix socket, then restarts.
+until docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -U centralconfig 2>/dev/null; do sleep 1; done
 
 # ── 5. Apply old migrations ───────────────────────────────────────────────────
 echo "--- applying old migrations ---"
