@@ -3,17 +3,17 @@ module github.com/opendecree/decree/sdk/grpctransport
 go 1.25.0
 
 require (
-	github.com/opendecree/decree/api v0.12.0-alpha.5
-	github.com/opendecree/decree/sdk/adminclient v0.12.0-alpha.5
-	github.com/opendecree/decree/sdk/configclient v0.12.0-alpha.5
-	github.com/opendecree/decree/sdk/configwatcher v0.12.0-alpha.5
+	github.com/opendecree/decree/api v0.12.0-alpha.6
+	github.com/opendecree/decree/sdk/adminclient v0.12.0-alpha.6
+	github.com/opendecree/decree/sdk/configclient v0.12.0-alpha.6
+	github.com/opendecree/decree/sdk/configwatcher v0.12.0-alpha.6
 	google.golang.org/grpc v1.84.1
 	google.golang.org/protobuf v1.36.12
 )
 
 require (
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
-	github.com/opendecree/decree/sdk/retry v0.12.0-alpha.5 // indirect
+	github.com/opendecree/decree/sdk/retry v0.12.0-alpha.6 // indirect
 	golang.org/x/net v0.58.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
 	golang.org/x/text v0.41.0 // indirect

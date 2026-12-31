@@ -41,7 +41,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: "1.25"
+          go-version-file: go.mod
           cache: false
 
       - name: Find previous tag
@@ -54,21 +54,35 @@ jobs:
       - name: Detect proto breaking changes
         id: proto
         if: steps.prev.outputs.tag != ''
+        env:
+          PREV_TAG: ${{ steps.prev.outputs.tag }}
         run: |
-          make tools 2>/dev/null || true
-          BREAKING=$(docker run --rm \
+          make tools || true # the check below reports it if this failed
+          # Run as the runner's user: git refuses a repository owned by someone else.
+          # buf exits with 100 for breaking changes; anything else is a failed check,
+          # which must not end up in the release notes as a breaking change.
+          rc=0
+          BREAKING=$(docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD:/workspace" -w /workspace \
             decree-tools \
-            buf breaking --against ".git#tag=${{ steps.prev.outputs.tag }}" 2>&1) || true
-          if [ -n "$BREAKING" ]; then
-            echo "found=true" >> $GITHUB_OUTPUT
-            EOF_MARKER=$(dd if=/dev/urandom bs=15 count=1 2>/dev/null | base64)
-            echo "details<<${EOF_MARKER}" >> $GITHUB_OUTPUT
-            echo "$BREAKING" >> $GITHUB_OUTPUT
-            echo "${EOF_MARKER}" >> $GITHUB_OUTPUT
-          else
-            echo "found=false" >> $GITHUB_OUTPUT
-          fi
+            buf breaking --against ".git#tag=${PREV_TAG}" 2>&1) || rc=$?
+          case "$rc" in
+            0) echo "found=false" >> "$GITHUB_OUTPUT" ;;
+            100)
+              echo "found=true" >> "$GITHUB_OUTPUT"
+              EOF_MARKER=$(dd if=/dev/urandom bs=15 count=1 2>/dev/null | base64)
+              {
+                echo "details<<${EOF_MARKER}"
+                echo "$BREAKING"
+                echo "${EOF_MARKER}"
+              } >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "$BREAKING"
+              echo "::warning::buf breaking failed with exit code $rc, check for breaking changes by hand"
+              echo "found=false" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
 
       - name: Detect SDK API changes
         id: sdk
@@ -101,25 +115,31 @@ jobs:
           fi
 
       - name: Build release body
-        id: body
+        # Pass generated text through the environment. Pasted into the script, the
+        # shell would run whatever stands between its backticks.
+        env:
+          PROTO_FOUND: ${{ steps.proto.outputs.found }}
+          PROTO_DETAILS: ${{ steps.proto.outputs.details }}
+          SDK_FOUND: ${{ steps.sdk.outputs.found }}
+          SDK_DETAILS: ${{ steps.sdk.outputs.details }}
         run: |
           TAG="${GITHUB_REF_NAME}"
           VERSION="${TAG#v}"
 
           {
-            if [ "${{ steps.proto.outputs.found }}" = "true" ]; then
+            if [ "$PROTO_FOUND" = "true" ]; then
               echo "## Proto Breaking Changes"
               echo ""
               echo '```'
-              echo "${{ steps.proto.outputs.details }}"
+              echo "$PROTO_DETAILS"
               echo '```'
               echo ""
             fi
 
-            if [ "${{ steps.sdk.outputs.found }}" = "true" ]; then
+            if [ "$SDK_FOUND" = "true" ]; then
               echo "## SDK API Changes"
               echo ""
-              echo "${{ steps.sdk.outputs.details }}"
+              echo "$SDK_DETAILS"
               echo ""
             fi
 
@@ -134,12 +154,12 @@ jobs:
           go install github.com/opendecree/decree/cmd/decree@${TAG}
 
           # Debian / Ubuntu
-          # Download decree_linux_amd64.deb from Assets below
-          dpkg -i decree_linux_amd64.deb
+          # Download decree_${VERSION}_linux_amd64.deb from Assets below
+          dpkg -i decree_${VERSION}_linux_amd64.deb
 
           # RPM (RHEL / Fedora)
-          # Download decree_linux_amd64.rpm from Assets below
-          rpm -i decree_linux_amd64.rpm
+          # Download decree_${VERSION}_linux_amd64.rpm from Assets below
+          rpm -i decree_${VERSION}_linux_amd64.rpm
 
           # SDK (grpctransport pulls in configclient + configwatcher)
           go get github.com/opendecree/decree/sdk/grpctransport@${TAG}
@@ -164,11 +184,6 @@ jobs:
           INSTALL
           } > /tmp/release-body.md
 
-          EOF_MARKER=$(dd if=/dev/urandom bs=15 count=1 2>/dev/null | base64)
-          echo "content<<${EOF_MARKER}" >> $GITHUB_OUTPUT
-          cat /tmp/release-body.md >> $GITHUB_OUTPUT
-          echo "${EOF_MARKER}" >> $GITHUB_OUTPUT
-
       - name: Create GitHub Release
         run: |
           # Mark semver pre-releases (tags containing a hyphen, e.g.
@@ -181,9 +196,10 @@ jobs:
           gh release create "$GITHUB_REF_NAME" $PRERELEASE_FLAG \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
-            --notes-start-tag "${{ steps.prev.outputs.tag }}" \
-            --notes "${{ steps.body.outputs.content }}"
+            --notes-start-tag "$PREV_TAG" \
+            --notes-file /tmp/release-body.md
         env:
+          PREV_TAG: ${{ steps.prev.outputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # Builds cross-platform binaries (Linux/macOS/Windows × amd64/arm64) with
@@ -207,7 +223,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: "1.25"
+          go-version-file: go.mod
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -433,7 +449,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: "1.25"
+          go-version-file: go.mod
           cache: false
 
       - name: Log in to ghcr.io
