@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	pb "github.com/opendecree/decree/api/centralconfig/v1"
 	"github.com/opendecree/decree/internal/audit"
 	"github.com/opendecree/decree/internal/auth"
+	"github.com/opendecree/decree/internal/cache"
 	"github.com/opendecree/decree/internal/pubsub"
 	"github.com/opendecree/decree/internal/storage/domain"
 	"github.com/opendecree/decree/internal/validation"
@@ -71,7 +73,7 @@ func TestGetConfig_CacheHit(t *testing.T) {
 		Return(domain.ConfigVersion{Version: 5}, nil)
 	store.On("GetTenantByID", ctx, tenantID1).
 		Return(domain.Tenant{SchemaID: schemaID10, SchemaVersion: 1}, nil)
-	cache.On("Get", ctx, tenantID1, int32(5)).
+	cache.On("Get", ctx, tenantID1, int32(5), int32(1)).
 		Return(map[string]string{"payments.fee": "0.5"}, nil)
 
 	resp, err := svc.GetConfig(ctx, &pb.GetConfigRequest{TenantId: tenantID1})
@@ -91,13 +93,13 @@ func TestGetConfig_CacheMiss(t *testing.T) {
 
 	store.On("GetLatestConfigVersion", ctx, tenantID1).
 		Return(domain.ConfigVersion{Version: 3}, nil)
-	cache.On("Get", ctx, tenantID1, int32(3)).
+	cache.On("Get", ctx, tenantID1, int32(3), int32(1)).
 		Return(nil, nil)
 	store.On("GetFullConfigAtVersion", ctx, GetFullConfigAtVersionParams{TenantID: tenantID1, Version: 3}).
 		Return([]GetFullConfigAtVersionRow{
 			{FieldPath: "a.b", Value: strPtr("123")},
 		}, nil)
-	cache.On("Set", ctx, tenantID1, int32(3), mock.AnythingOfType("map[string]string"), mock.Anything).
+	cache.On("Set", ctx, tenantID1, int32(3), int32(1), mock.AnythingOfType("map[string]string"), mock.Anything).
 		Return(nil)
 	setupNoSensitiveFields(store)
 
@@ -105,7 +107,7 @@ func TestGetConfig_CacheMiss(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Len(t, resp.Config.Values, 1)
-	cache.AssertCalled(t, "Set", ctx, tenantID1, int32(3), mock.AnythingOfType("map[string]string"), mock.Anything)
+	cache.AssertCalled(t, "Set", ctx, tenantID1, int32(3), int32(1), mock.AnythingOfType("map[string]string"), mock.Anything)
 }
 
 // failingCache is a cache whose backend is down.
@@ -127,13 +129,13 @@ func TestGetConfig_CacheUnavailable_ReadsFromDB(t *testing.T) {
 
 	store.On("GetLatestConfigVersion", ctx, tenantID1).
 		Return(domain.ConfigVersion{Version: 3}, nil)
-	down.On("Get", ctx, tenantID1, int32(3)).
+	down.On("Get", ctx, tenantID1, int32(3), int32(1)).
 		Return(nil, errors.New("redis down"))
 	store.On("GetFullConfigAtVersion", ctx, GetFullConfigAtVersionParams{TenantID: tenantID1, Version: 3}).
 		Return([]GetFullConfigAtVersionRow{
 			{FieldPath: "a.b", Value: strPtr("123")},
 		}, nil)
-	down.On("Set", ctx, tenantID1, int32(3), mock.AnythingOfType("map[string]string"), mock.Anything).
+	down.On("Set", ctx, tenantID1, int32(3), int32(1), mock.AnythingOfType("map[string]string"), mock.Anything).
 		Return(errors.New("redis down"))
 	setupNoSensitiveFields(store)
 
@@ -1312,13 +1314,13 @@ func TestGetConfig_RecordsUsage(t *testing.T) {
 
 	store.On("GetLatestConfigVersion", ctx, tenantID1).
 		Return(domain.ConfigVersion{Version: 1}, nil)
-	c.On("Get", ctx, tenantID1, int32(1)).Return(nil, nil)
+	c.On("Get", ctx, tenantID1, int32(1), int32(1)).Return(nil, nil)
 	store.On("GetFullConfigAtVersion", ctx, GetFullConfigAtVersionParams{TenantID: tenantID1, Version: 1}).
 		Return([]GetFullConfigAtVersionRow{
 			{FieldPath: "a.x", Value: strPtr("1")},
 			{FieldPath: "a.y", Value: strPtr("2")},
 		}, nil)
-	c.On("Set", ctx, tenantID1, int32(1), mock.AnythingOfType("map[string]string"), mock.Anything).
+	c.On("Set", ctx, tenantID1, int32(1), int32(1), mock.AnythingOfType("map[string]string"), mock.Anything).
 		Return(nil)
 	setupNoSensitiveFields(store)
 
@@ -1394,7 +1396,7 @@ func TestGetConfig_CacheHit_RecordsUsage(t *testing.T) {
 		Return(domain.ConfigVersion{Version: 5}, nil)
 	store.On("GetTenantByID", ctx, tenantID1).
 		Return(domain.Tenant{SchemaID: schemaID10, SchemaVersion: 1}, nil)
-	c.On("Get", ctx, tenantID1, int32(5)).
+	c.On("Get", ctx, tenantID1, int32(5), int32(1)).
 		Return(map[string]string{"a.x": "1", "a.y": "2"}, nil)
 
 	_, err := svc.GetConfig(ctx, &pb.GetConfigRequest{TenantId: tenantID1})
@@ -1501,7 +1503,7 @@ func TestGetConfig_RedactsSensitiveFields(t *testing.T) {
 
 	store.On("GetLatestConfigVersion", ctx, tenantID1).
 		Return(domain.ConfigVersion{Version: 1}, nil)
-	cache.On("Get", ctx, tenantID1, int32(1)).Return(nil, nil)
+	cache.On("Get", ctx, tenantID1, int32(1), int32(1)).Return(nil, nil)
 	store.On("GetFullConfigAtVersion", ctx, GetFullConfigAtVersionParams{TenantID: tenantID1, Version: 1}).
 		Return([]GetFullConfigAtVersionRow{
 			{FieldPath: "app.secret", Value: strPtr("s3cr3t")},
@@ -1509,7 +1511,7 @@ func TestGetConfig_RedactsSensitiveFields(t *testing.T) {
 		}, nil)
 
 	var capturedCacheMap map[string]string
-	cache.On("Set", ctx, tenantID1, int32(1), mock.MatchedBy(func(m map[string]string) bool {
+	cache.On("Set", ctx, tenantID1, int32(1), int32(1), mock.MatchedBy(func(m map[string]string) bool {
 		capturedCacheMap = m
 		return true
 	}), mock.Anything).Return(nil)
@@ -1694,6 +1696,43 @@ func TestConfigService_RequiresAuth(t *testing.T) {
 	assert.Equal(t, codes.Unauthenticated, status.Code(err))
 }
 
+// A field can become sensitive when the tenant moves to a new schema version,
+// without a new config version. Values cached before that must not be served.
+func TestGetConfig_FieldBecomesSensitive_CacheNotReused(t *testing.T) {
+	store := &mockStore{}
+	c := cache.NewMemoryCache(context.Background(), 0)
+	t.Cleanup(c.Stop)
+	svc := NewService(store, c, &mockPublisher{}, &mockSubscriber{}, WithLogger(testLogger))
+	ctx := auth.WithoutAuth(context.Background())
+
+	store.On("GetLatestConfigVersion", mock.Anything, tenantID1).
+		Return(domain.ConfigVersion{Version: 1}, nil)
+	store.On("GetFullConfigAtVersion", mock.Anything, GetFullConfigAtVersionParams{TenantID: tenantID1, Version: 1}).
+		Return([]GetFullConfigAtVersionRow{{FieldPath: "app.secret", Value: strPtr("s3cr3t")}}, nil)
+	for version, sensitive := range map[int32]bool{1: false, 2: true} {
+		id := fmt.Sprintf("schema-version-%d", version)
+		store.On("GetSchemaVersion", mock.Anything, domain.SchemaVersionKey{SchemaID: schemaID10, Version: version}).
+			Return(domain.SchemaVersion{ID: id}, nil)
+		store.On("GetSchemaFields", mock.Anything, id).
+			Return([]domain.SchemaField{{Path: "app.secret", FieldType: domain.FieldTypeString, Sensitive: sensitive}}, nil)
+	}
+
+	get := func(schemaVersion int32) string {
+		t.Helper()
+		store.On("GetTenantByID", mock.Anything, tenantID1).
+			Return(domain.Tenant{SchemaID: schemaID10, SchemaVersion: schemaVersion}, nil).Once()
+		resp, err := svc.GetConfig(ctx, &pb.GetConfigRequest{TenantId: tenantID1})
+		require.NoError(t, err)
+		require.Len(t, resp.Config.Values, 1)
+		return typedValueToDisplayString(resp.Config.Values[0].Value)
+	}
+
+	assert.Equal(t, "s3cr3t", get(1))
+	assert.Equal(t, "s3cr3t", get(1))
+	store.AssertNumberOfCalls(t, "GetFullConfigAtVersion", 1) // the second read was a cache hit
+	assert.Equal(t, redactedSentinel, get(2))
+}
+
 // --- Coverage for new lines added in #431 ---
 
 // TestGetConfig_TenantNotFound covers the GetTenantByID error branch in
@@ -1704,7 +1743,7 @@ func TestGetConfig_TenantNotFound(t *testing.T) {
 
 	store.On("GetLatestConfigVersion", mock.Anything, tenantID1).
 		Return(domain.ConfigVersion{Version: 1}, nil)
-	cache.On("Get", mock.Anything, tenantID1, int32(1)).Return(nil, nil)
+	cache.On("Get", mock.Anything, tenantID1, int32(1), int32(1)).Return(nil, nil)
 	store.On("GetFullConfigAtVersion", mock.Anything, GetFullConfigAtVersionParams{TenantID: tenantID1, Version: 1}).
 		Return([]GetFullConfigAtVersionRow{{FieldPath: "a.b", Value: strPtr("v")}}, nil)
 	store.On("GetTenantByID", mock.Anything, tenantID1).

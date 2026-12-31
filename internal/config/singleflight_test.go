@@ -33,6 +33,7 @@ func TestGetConfig_NegativeCacheHit(t *testing.T) {
 	store := &mockStore{}
 	store.On("GetLatestConfigVersion", mock.Anything, tenantID1).
 		Return(domain.ConfigVersion{Version: 1}, nil)
+	setupNoSensitiveFields(store)
 
 	c := cache.NewMemoryCache(context.Background(), 0)
 	defer c.Stop()

@@ -82,6 +82,47 @@ func TestSecurity_PanicRecovery(t *testing.T) {
 	t.Skip("panic recovery covered by internal/server interceptors unit tests; no public panic-injection surface in e2e")
 }
 
+// TestSecurity_FieldBecomesSensitive_CachedValueRedacted: after a tenant moves
+// to a schema version that marks a field as sensitive, GetConfig must redact it
+// even when the plaintext was cached before the change.
+func TestSecurity_FieldBecomesSensitive_CachedValueRedacted(t *testing.T) {
+	conn := dial(t)
+	admin := newAdminClient(conn)
+	cfg := newConfigClient(conn)
+	ctx := context.Background()
+
+	s, err := admin.CreateSchema(ctx, "sec-becomes-sensitive-"+randSuffix(), []adminclient.Field{
+		{Path: "auth.token", Type: adminclient.FieldTypeString},
+	}, "")
+	require.NoError(t, err)
+	_, err = admin.PublishSchema(ctx, s.ID, 1)
+	require.NoError(t, err)
+	tenant, err := admin.CreateTenant(ctx, "sec-becomes-sensitive-tenant-"+randSuffix(), s.ID, 1)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = admin.DeleteTenant(context.Background(), tenant.ID)
+		_ = admin.DeleteSchema(context.Background(), s.ID)
+	})
+
+	require.NoError(t, noVer(cfg.Set(ctx, tenant.ID, "auth.token", "plain-value")))
+	vals, err := cfg.GetAll(ctx, tenant.ID) // fills the cache
+	require.NoError(t, err)
+	require.Equal(t, "plain-value", vals["auth.token"])
+
+	_, err = admin.UpdateSchema(ctx, s.ID, []adminclient.Field{
+		{Path: "auth.token", Type: adminclient.FieldTypeString, Sensitive: true},
+	}, nil, "")
+	require.NoError(t, err)
+	_, err = admin.PublishSchema(ctx, s.ID, 2)
+	require.NoError(t, err)
+	_, err = admin.UpdateTenantSchema(ctx, tenant.ID, 2)
+	require.NoError(t, err)
+
+	vals, err = cfg.GetAll(ctx, tenant.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "[REDACTED]", vals["auth.token"])
+}
+
 // TestSecurity_SensitiveFieldRedacted: SetField on a sensitive field must
 // produce [REDACTED] in the Subscribe event, ExportConfig YAML, and
 // QueryWriteLog entry — the plaintext must never appear on any read path.
