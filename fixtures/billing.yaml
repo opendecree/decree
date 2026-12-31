@@ -11,7 +11,7 @@
 #   payments.currency    — string with enum constraint (write-once, locked)
 #   settlement.timeout   — nullable duration with min/max
 #
-# Load: decree seed fixtures/billing.yaml
+# Load: decree seed fixtures/billing.yaml --auto-publish
 
 spec_version: v1
 

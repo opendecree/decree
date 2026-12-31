@@ -42,6 +42,12 @@ Set your identity (required for all operations):
 export DECREE_SUBJECT=admin@example.com
 ```
 
+The Docker Compose server runs without TLS, and the CLI uses TLS by default. For local development, turn it off:
+
+```bash
+export DECREE_INSECURE=true
+```
+
 ## 3. Define a schema
 
 A schema defines the structure of your configuration — what fields exist, their types, and constraints. Create a file called `decree.schema.yaml` (or `<name>.decree.schema.yaml` if your repo holds multiple schemas):
@@ -137,7 +143,7 @@ decree config get-all <tenant-id>
 Install the SDK:
 
 ```bash
-go get github.com/opendecree/decree/sdk/configclient@v0.12.0-alpha.6
+go get github.com/opendecree/decree/sdk/grpctransport@v0.12.0-alpha.6
 ```
 
 Read configuration values with typed getters:
@@ -150,31 +156,29 @@ import (
     "fmt"
     "log"
 
-    "google.golang.org/grpc"
-    "google.golang.org/grpc/credentials/insecure"
-
-    pb "github.com/opendecree/decree/api/centralconfig/v1"
-    "github.com/opendecree/decree/sdk/configclient"
+    "github.com/opendecree/decree/sdk/grpctransport"
 )
 
 func main() {
-    // Connect to the service
-    conn, err := grpc.NewClient("localhost:9090",
-        grpc.WithTransportCredentials(insecure.NewCredentials()),
-    )
+    // Connect to the service (WithInsecure: the local server has no TLS)
+    conn, err := grpctransport.Dial("localhost:9090", grpctransport.WithInsecure())
     if err != nil {
         log.Fatal(err)
     }
     defer conn.Close()
 
-    // Create a config client
-    client := configclient.New(
-        pb.NewConfigServiceClient(conn),
-        configclient.WithSubject("myapp"),
-    )
-
     ctx := context.Background()
     tenantID := "<your-tenant-id>"
+
+    // Create a config client
+    client, err := grpctransport.NewConfigClient(conn,
+        grpctransport.WithSubject("myapp"),
+        grpctransport.WithRole("user"),
+        grpctransport.WithTenantID(tenantID),
+    )
+    if err != nil {
+        log.Fatal(err)
+    }
 
     // Read typed values
     enabled, _ := client.GetBool(ctx, tenantID, "payments.enabled")
@@ -207,24 +211,26 @@ currency, _ := snap.Get(ctx, "payments.currency")
 
 ## 8. Watch for live changes
 
-For long-running services that need to react to config changes in real-time, use the configwatcher SDK:
-
-```bash
-go get github.com/opendecree/decree/sdk/configwatcher@v0.12.0-alpha.6
-```
+For long-running services that need to react to config changes in real-time, use a watcher. It comes with the `grpctransport` module you already installed:
 
 ```go
-import "github.com/opendecree/decree/sdk/configwatcher"
+w, err := grpctransport.NewWatcher(conn, tenantID,
+    grpctransport.WithSubject("myapp"),
+    grpctransport.WithRole("user"),
+    grpctransport.WithTenantID(tenantID),
+)
+if err != nil {
+    log.Fatal(err)
+}
 
 // Register typed fields with defaults
-w := configwatcher.New(conn, tenantID,
-    configwatcher.WithSubject("myapp"),
-)
-feeRate := w.Float("payments.fee_rate", 0.01)
-enabled := w.Bool("payments.enabled", false)
+feeRate, _ := w.Float("payments.fee_rate", 0.01)
+enabled, _ := w.Bool("payments.enabled", false)
 
 // Start watching (loads initial values, then subscribes to changes)
-w.Start(ctx)
+if err := w.Start(ctx); err != nil {
+    log.Fatal(err)
+}
 defer w.Close()
 
 // Read current values (always fresh, never blocks)

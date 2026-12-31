@@ -37,7 +37,14 @@ func main() {
     }
     defer conn.Close()
 
-    transport := grpctransport.NewConfigTransport(conn)
+    transport, err := grpctransport.NewConfigTransport(conn,
+        grpctransport.WithSubject("myapp"),
+        grpctransport.WithRole("user"),
+        grpctransport.WithTenantID("my-tenant"),
+    )
+    if err != nil {
+        log.Fatal(err)
+    }
     client := configclient.New(transport)
 
     provider := koanfcontrib.New(client, "my-tenant")

@@ -70,7 +70,8 @@ Repo: [decree-python](https://github.com/opendecree/decree-python)
 
 ### Runtime Dependencies
 
-Runtime deps are: `grpcio`, `protobuf`, `googleapis-common-protos`. That is the complete list.
+Runtime deps are: `grpcio`, `protobuf`, `googleapis-common-protos`, `packaging`. That is the
+complete list.
 OpenTelemetry instrumentation is an optional extra (`pip install opendecree[otel]`).
 
 Do not add runtime dependencies. If a feature genuinely requires one, open a discussion first.
@@ -99,7 +100,8 @@ Repo: [decree-typescript](https://github.com/opendecree/decree-typescript)
 
 ### Runtime Dependencies
 
-The only runtime dependency is `@grpc/grpc-js`. Keep it that way.
+Runtime deps are: `@grpc/grpc-js`, and `@bufbuild/protobuf`, which the generated stubs import.
+That is the complete list. Keep it that way.
 
 ### Strict TypeScript
 

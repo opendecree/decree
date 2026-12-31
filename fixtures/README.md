@@ -6,12 +6,12 @@ Pre-built scenarios for development, testing, and demos. Each file is a self-con
 
 ```bash
 # Load a single fixture
-decree seed fixtures/billing.yaml
+decree seed fixtures/billing.yaml --auto-publish
 
 # Load multiple fixtures for a rich dev environment
-decree seed fixtures/billing.yaml
-decree seed fixtures/showcase.yaml
-decree seed fixtures/empty.yaml
+decree seed fixtures/billing.yaml --auto-publish
+decree seed fixtures/showcase.yaml --auto-publish
+decree seed fixtures/empty.yaml --auto-publish
 ```
 
 ## Fixtures

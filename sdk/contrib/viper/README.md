@@ -23,7 +23,11 @@ import (
 func main() {
     // Create a configclient backed by the gRPC transport.
     conn, _ := grpc.Dial("localhost:9090", grpc.WithTransportCredentials(insecure.NewCredentials()))
-    transport := grpctransport.NewConfigTransport(conn)
+    transport, _ := grpctransport.NewConfigTransport(conn,
+        grpctransport.WithSubject("myapp"),
+        grpctransport.WithRole("user"),
+        grpctransport.WithTenantID("my-tenant"),
+    )
     client := configclient.New(transport)
 
     // Create and register the provider for your tenant.

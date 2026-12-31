@@ -22,12 +22,12 @@ type Client struct {
 //
 // Example (with grpctransport):
 //
-//	transport := grpctransport.NewConfigTransport(conn, grpctransport.WithSubject("myapp"))
+//	transport, err := grpctransport.NewConfigTransport(conn, grpctransport.WithSubject("myapp"), grpctransport.WithRole("user"), grpctransport.WithTenantID(tenantID))
 //	client := configclient.New(transport)
 //
 // Example (with convenience helper):
 //
-//	client := grpctransport.NewConfigClient(conn, grpctransport.WithSubject("myapp"))
+//	client, err := grpctransport.NewConfigClient(conn, grpctransport.WithSubject("myapp"), grpctransport.WithRole("user"), grpctransport.WithTenantID(tenantID))
 func New(transport Transport, opts ...Option) *Client {
 	o := options{}
 	for _, opt := range opts {

@@ -4,7 +4,7 @@
 //
 // Usage:
 //
-//	transport := grpctransport.NewConfigTransport(conn)
+//	transport, _ := grpctransport.NewConfigTransport(conn, grpctransport.WithSubject("myapp"), grpctransport.WithRole("user"), grpctransport.WithTenantID("my-tenant"))
 //	client := configclient.New(transport)
 //	p := vipercontrib.New(client, "my-tenant")
 //	vipercontrib.Register("decree", p)

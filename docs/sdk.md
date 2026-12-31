@@ -27,7 +27,11 @@ if err != nil {
 }
 defer conn.Close()
 
-client, err := grpctransport.NewConfigClient(conn)
+client, err := grpctransport.NewConfigClient(conn,
+    grpctransport.WithSubject("myapp"),
+    grpctransport.WithRole("user"),
+    grpctransport.WithTenantID(tenantID),
+)
 if err != nil {
     log.Fatal(err)
 }
@@ -108,7 +112,11 @@ conn, err := grpc.NewClient(
 if err != nil {
     log.Fatal(err)
 }
-client, err := grpctransport.NewConfigClient(conn)
+client, err := grpctransport.NewConfigClient(conn,
+    grpctransport.WithSubject("myapp"),
+    grpctransport.WithRole("user"),
+    grpctransport.WithTenantID(tenantID),
+)
 ```
 
 `otelgrpc.NewClientHandler()` uses the stats handler API (preferred over the deprecated interceptors) and records spans for every RPC. The same connection works with `NewAdminClient` and `NewWatcher`.
