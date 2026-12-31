@@ -140,7 +140,9 @@ services:
       ENABLE_SERVICES: "schema,config,audit"
       USAGE_FLUSH_INTERVAL: "1s"
       # SDK clients only send bearer tokens over TLS. jwks-server generates the
-      # certificate. The HTTP gateway is off: the JWT suite only uses gRPC.
+      # certificate, which also serves the HTTP gateway.
+      HTTP_PORT: "8080"
+      TLS_GATEWAY_CA_FILE: "/tls/tls.crt"
       TLS_CERT_FILE: "/tls/tls.crt"
       TLS_KEY_FILE: "/tls/tls.key"
       ENABLE_REFLECTION: "1"
@@ -155,6 +157,7 @@ services:
       - jwt-tls:/tls:ro
     ports:
       - "9091:9090"
+      - "8081:8080"
 
 volumes:
   pgdata:

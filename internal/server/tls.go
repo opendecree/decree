@@ -27,6 +27,17 @@ type TLSConfig struct {
 // Certificates are reloaded from disk on every TLS handshake so cert rotation
 // requires no server restart.
 func (c TLSConfig) ServerCredentials() (credentials.TransportCredentials, error) {
+	tlsCfg, err := c.listenerConfig()
+	if err != nil {
+		return nil, err
+	}
+	return credentials.NewTLS(tlsCfg), nil
+}
+
+// listenerConfig builds the TLS config for an inbound listener. The gRPC server
+// and the HTTP gateway share it, so both apply the same version floor, cipher
+// suites and client-certificate requirement.
+func (c TLSConfig) listenerConfig() (*tls.Config, error) {
 	if c.CertFile == "" || c.KeyFile == "" {
 		return nil, errors.New("TLS cert and key files are required")
 	}
@@ -50,7 +61,7 @@ func (c TLSConfig) ServerCredentials() (credentials.TransportCredentials, error)
 		tlsCfg.ClientCAs = pool
 		tlsCfg.ClientAuth = tls.RequireAndVerifyClientCert
 	}
-	return credentials.NewTLS(tlsCfg), nil
+	return tlsCfg, nil
 }
 
 // GatewayTLSConfig configures TLS for the gateway's outbound gRPC dial.
