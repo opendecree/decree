@@ -207,7 +207,7 @@ bench-e2e:
 ## stress: Run stress tests (docker compose lifecycle). CI=true uses short mode.
 stress:
 	$(call build-stack,service)
-	docker compose up -d --wait service
+	docker compose -f docker-compose.yml -f docker-compose.stress.yml up -d --wait service
 	cd stress && go test -tags=stress -v $(if $(CI),-short,) -timeout=600s ./... || (cd .. && docker compose down -v && exit 1)
 	docker compose down -v
 

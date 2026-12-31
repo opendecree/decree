@@ -1,0 +1,11 @@
+# Override for `make stress`. docker-compose.yml sets very small limits so that
+# the e2e tests can trip them. The stress tests send large schemas and values,
+# so drop those limits and run with the server's defaults.
+services:
+  service:
+    environment:
+      SCHEMA_MAX_FIELDS: !reset null
+      SCHEMA_MAX_DOC_BYTES: !reset null
+      SCHEMA_MAX_REMOVE_FIELDS: !reset null
+      CONFIG_MAX_LIST_LEN: !reset null
+      GRPC_MAX_RECV_MSG_BYTES: !reset null
