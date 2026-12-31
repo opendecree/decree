@@ -72,15 +72,19 @@ func NewMemoryCache(ctx context.Context, maxEntries int, opts ...MemoryCacheOpti
 	return c
 }
 
-func (c *MemoryCache) key(tenantID string, version int32) string {
+func (c *MemoryCache) key(tenantID string, configVersion, schemaVersion int32) string {
+	return fmt.Sprintf("%s:v%d:sv%d", tenantID, configVersion, schemaVersion)
+}
+
+func (c *MemoryCache) negKey(tenantID string, version int32) string {
 	return fmt.Sprintf("%s:v%d", tenantID, version)
 }
 
-func (c *MemoryCache) Get(_ context.Context, tenantID string, version int32) (map[string]string, error) {
+func (c *MemoryCache) Get(_ context.Context, tenantID string, configVersion, schemaVersion int32) (map[string]string, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	entry, ok := c.lru.Peek(c.key(tenantID, version))
+	entry, ok := c.lru.Peek(c.key(tenantID, configVersion, schemaVersion))
 	if !ok || time.Now().After(entry.expiresAt) {
 		return nil, nil
 	}
@@ -91,11 +95,11 @@ func (c *MemoryCache) Get(_ context.Context, tenantID string, version int32) (ma
 	return result, nil
 }
 
-func (c *MemoryCache) Set(_ context.Context, tenantID string, version int32, values map[string]string, ttl time.Duration) error {
+func (c *MemoryCache) Set(_ context.Context, tenantID string, configVersion, schemaVersion int32, values map[string]string, ttl time.Duration) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	k := c.key(tenantID, version)
+	k := c.key(tenantID, configVersion, schemaVersion)
 
 	// If key does not exist and we are at capacity, try to evict expired entries
 	// first; if still full, LRU.Set will auto-evict the LRU entry.
@@ -135,14 +139,14 @@ func (c *MemoryCache) Invalidate(_ context.Context, tenantID string) error {
 func (c *MemoryCache) SetNegative(_ context.Context, tenantID string, version int32, ttl time.Duration) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.negEntries.Set(c.key(tenantID, version), time.Now().Add(ttl))
+	c.negEntries.Set(c.negKey(tenantID, version), time.Now().Add(ttl))
 	return nil
 }
 
 func (c *MemoryCache) GetNegative(_ context.Context, tenantID string, version int32) (bool, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	exp, ok := c.negEntries.Peek(c.key(tenantID, version))
+	exp, ok := c.negEntries.Peek(c.negKey(tenantID, version))
 	if !ok || time.Now().After(exp) {
 		return false, nil
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"cel.dev/cel-go/cel"
@@ -222,12 +221,13 @@ func (s *Service) GetConfig(ctx context.Context, req *pb.GetConfigRequest) (*pb.
 		return nil, err
 	}
 
-	// Version resolution and type-map lookup hit different stores
-	// (config vs schema/validators) and are independent — fan out.
+	// Version resolution, tenant lookup and type-map lookup are independent —
+	// fan out.
 	// Plain errgroup (no WithContext) keeps the parent ctx unchanged so
 	// downstream calls and tests see the same ctx identity.
 	var (
 		version int32
+		tenant  domain.Tenant
 		types   map[string]domain.FieldType
 		g       errgroup.Group
 	)
@@ -240,6 +240,14 @@ func (s *Service) GetConfig(ctx context.Context, req *pb.GetConfigRequest) (*pb.
 		return nil
 	})
 	g.Go(func() error {
+		t, err := s.store.GetTenantByID(ctx, tenantID)
+		if err != nil {
+			return status.Error(codes.NotFound, "tenant not found")
+		}
+		tenant = t
+		return nil
+	})
+	g.Go(func() error {
 		var err error
 		types, err = s.fieldTypeMap(ctx, tenantID)
 		return err
@@ -249,8 +257,9 @@ func (s *Service) GetConfig(ctx context.Context, req *pb.GetConfigRequest) (*pb.
 	}
 
 	if !req.IncludeDescriptions {
-		// Positive cache.
-		cached, cacheErr := s.cache.Get(ctx, tenantID, version)
+		// Positive cache. Cached values are already redacted, so the key includes
+		// the schema version: a field that becomes sensitive causes a miss.
+		cached, cacheErr := s.cache.Get(ctx, tenantID, version, tenant.SchemaVersion)
 		if cacheErr != nil {
 			s.logger.WarnContext(ctx, "cache unavailable, reading from database", "error", cacheErr)
 		} else if cached != nil {
@@ -284,9 +293,9 @@ func (s *Service) GetConfig(ctx context.Context, req *pb.GetConfigRequest) (*pb.
 		s.cacheMetrics.Miss(ctx)
 
 		// Singleflight: collapse concurrent DB fetches on cache miss to one.
-		sfKey := tenantID + ":" + strconv.FormatInt(int64(version), 10)
+		sfKey := fmt.Sprintf("%s:%d:%d", tenantID, version, tenant.SchemaVersion)
 		resultI, err, shared := s.sfGroup.Do(sfKey, func() (any, error) {
-			return s.fetchAndCacheConfig(ctx, tenantID, version)
+			return s.fetchAndCacheConfig(ctx, tenantID, version, tenant)
 		})
 		if err != nil {
 			return nil, err
@@ -322,7 +331,7 @@ func (s *Service) GetConfig(ctx context.Context, req *pb.GetConfigRequest) (*pb.
 		return nil, status.Error(codes.Internal, "failed to get config")
 	}
 
-	sensitiveFields, err := s.getSensitiveFieldSet(ctx, tenantID)
+	sensitiveFields, err := s.getSensitiveFieldSetFromTenant(ctx, tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -354,7 +363,9 @@ func (s *Service) GetConfig(ctx context.Context, req *pb.GetConfigRequest) (*pb.
 // fetchAndCacheConfig fetches config values from the DB for tenantID at version,
 // populates the positive or negative cache, and returns the redacted value map.
 // It is the singleflight work function — concurrent callers share one DB fetch.
-func (s *Service) fetchAndCacheConfig(ctx context.Context, tenantID string, version int32) (map[string]string, error) {
+// Redaction and the cache key both use tenant.SchemaVersion, so they must come
+// from the same tenant read.
+func (s *Service) fetchAndCacheConfig(ctx context.Context, tenantID string, version int32, tenant domain.Tenant) (map[string]string, error) {
 	rows, err := s.store.GetFullConfigAtVersion(ctx, GetFullConfigAtVersionParams{
 		TenantID: tenantID,
 		Version:  version,
@@ -363,7 +374,7 @@ func (s *Service) fetchAndCacheConfig(ctx context.Context, tenantID string, vers
 		return nil, status.Error(codes.Internal, "failed to get config")
 	}
 
-	sensitiveFields, err := s.getSensitiveFieldSet(ctx, tenantID)
+	sensitiveFields, err := s.getSensitiveFieldSetFromTenant(ctx, tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -378,7 +389,7 @@ func (s *Service) fetchAndCacheConfig(ctx context.Context, tenantID string, vers
 			s.logger.WarnContext(ctx, "failed to set negative cache", "error", err)
 		}
 	} else {
-		if err := s.cache.Set(ctx, tenantID, version, cacheMap, defaultCacheTTL); err != nil {
+		if err := s.cache.Set(ctx, tenantID, version, tenant.SchemaVersion, cacheMap, defaultCacheTTL); err != nil {
 			s.logger.WarnContext(ctx, "failed to populate cache", "error", err)
 		}
 	}

@@ -24,11 +24,11 @@ func NewRedisCache(client *redis.Client) *RedisCache {
 	}
 }
 
-// key returns the Redis key for a tenant's config at a specific version.
+// key returns the Redis key for a tenant's config at a config and schema version.
 // The {tenantID} hashtag pins all per-tenant keys to the same cluster slot,
 // which is required for the pipeline DEL in Invalidate to work on Redis Cluster.
-func (c *RedisCache) key(tenantID string, version int32) string {
-	return fmt.Sprintf("%s{%s}:v%d", c.prefix, tenantID, version)
+func (c *RedisCache) key(tenantID string, configVersion, schemaVersion int32) string {
+	return fmt.Sprintf("%s{%s}:v%d:sv%d", c.prefix, tenantID, configVersion, schemaVersion)
 }
 
 // indexKey returns the Redis SET that tracks every version key for a tenant.
@@ -44,8 +44,8 @@ func (c *RedisCache) negKey(tenantID string, version int32) string {
 	return fmt.Sprintf("%s{%s}:neg:v%d", c.prefix, tenantID, version)
 }
 
-func (c *RedisCache) Get(ctx context.Context, tenantID string, version int32) (map[string]string, error) {
-	result, err := c.client.HGetAll(ctx, c.key(tenantID, version)).Result()
+func (c *RedisCache) Get(ctx context.Context, tenantID string, configVersion, schemaVersion int32) (map[string]string, error) {
+	result, err := c.client.HGetAll(ctx, c.key(tenantID, configVersion, schemaVersion)).Result()
 	if err != nil {
 		return nil, fmt.Errorf("cache get: %w", err)
 	}
@@ -55,13 +55,13 @@ func (c *RedisCache) Get(ctx context.Context, tenantID string, version int32) (m
 	return result, nil
 }
 
-func (c *RedisCache) Set(ctx context.Context, tenantID string, version int32, values map[string]string, ttl time.Duration) error {
+func (c *RedisCache) Set(ctx context.Context, tenantID string, configVersion, schemaVersion int32, values map[string]string, ttl time.Duration) error {
 	// Redis HSET rejects zero field/value pairs; skip the call. There is nothing
 	// to cache, and a subsequent Get will correctly report a miss.
 	if len(values) == 0 {
 		return nil
 	}
-	k := c.key(tenantID, version)
+	k := c.key(tenantID, configVersion, schemaVersion)
 	idx := c.indexKey(tenantID)
 	// TxPipeline wraps commands in MULTI/EXEC so HSET + EXPIRE are atomic;
 	// a crash between the two cannot leave a TTL-less key.
