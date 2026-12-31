@@ -5,5 +5,3 @@ go 1.22.0
 require github.com/opendecree/decree/sdk/configclient v0.12.0-alpha.6
 
 require github.com/opendecree/decree/sdk/retry v0.12.0-alpha.6 // indirect
-
-
