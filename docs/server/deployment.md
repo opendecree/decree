@@ -11,7 +11,10 @@ Run with in-memory storage — zero external dependencies:
 # name is decree-server, matching the release archives and Docker image.
 go install github.com/opendecree/decree/cmd/server@v0.12.0-alpha.5
 mv "$(go env GOPATH)/bin/server" "$(go env GOPATH)/bin/decree-server"
-STORAGE_BACKEND=memory HTTP_PORT=8080 decree-server
+
+# DECREE_GATEWAY_TRUSTED_PROXY=1 lets you send the x-subject and x-role headers
+# yourself. Only use it locally: anyone who can reach the port can pick any role.
+INSECURE_LISTEN=1 DECREE_GATEWAY_TRUSTED_PROXY=1 STORAGE_BACKEND=memory HTTP_PORT=8080 decree-server
 
 # Swagger UI: http://localhost:8080/docs
 # gRPC: localhost:9090
@@ -73,8 +76,9 @@ The repository includes a multi-stage Dockerfile at `build/Dockerfile`:
 ```bash
 docker build -f build/Dockerfile -t decree:latest .
 
-# Run with in-memory storage
-docker run -p 9090:9090 -p 8080:8080 \
+# Run with in-memory storage (local use only, no TLS)
+docker run -p 127.0.0.1:9090:9090 -p 127.0.0.1:8080:8080 \
+  -e INSECURE_LISTEN=1 -e DECREE_GATEWAY_TRUSTED_PROXY=1 \
   -e STORAGE_BACKEND=memory -e HTTP_PORT=8080 \
   decree:latest
 
@@ -102,7 +106,8 @@ A Helm chart is provided at `deploy/helm/decree/`.
 ```bash
 # In-memory mode (no external deps — good for evaluation)
 helm install decree deploy/helm/decree \
-  --set config.storageBackend=memory
+  --set config.storageBackend=memory \
+  --set tls.insecure=true
 
 # With PostgreSQL and Redis (production)
 helm install decree deploy/helm/decree \

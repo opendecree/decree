@@ -202,6 +202,8 @@ Set `STORAGE_BACKEND=memory` to run without PostgreSQL or Redis. All data is sto
 INSECURE_LISTEN=1 STORAGE_BACKEND=memory HTTP_PORT=8080 decree-server
 ```
 
+To call the REST API with `x-subject` and `x-role` headers, also set `DECREE_GATEWAY_TRUSTED_PROXY=1`. Only do this locally: anyone who can reach the port can then pick any role.
+
 ### REST/JSON Gateway
 
 Set `HTTP_PORT` to enable the REST API alongside gRPC. The gateway translates HTTP/JSON requests to gRPC automatically. Swagger UI is available at `/docs`:
@@ -222,7 +224,7 @@ open http://localhost:8080/docs
 
 ```bash
 # Enable the admin GUI alongside the gateway
-INSECURE_LISTEN=1 HTTP_PORT=8080 ENABLE_UI=1 decree-server   # local dev; with TLS, use https://
+INSECURE_LISTEN=1 DECREE_GATEWAY_TRUSTED_PROXY=1 HTTP_PORT=8080 ENABLE_UI=1 decree-server   # local dev; with TLS, use https://
 
 # Open the GUI
 open http://localhost:8080/admin/

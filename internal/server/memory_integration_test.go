@@ -17,9 +17,9 @@ import (
 	"github.com/opendecree/decree/internal/auth"
 	"github.com/opendecree/decree/internal/cache"
 	"github.com/opendecree/decree/internal/config"
+	"github.com/opendecree/decree/internal/memstore"
 	"github.com/opendecree/decree/internal/pubsub"
 	"github.com/opendecree/decree/internal/schema"
-	"github.com/opendecree/decree/internal/storage/domain"
 	"github.com/opendecree/decree/internal/telemetry"
 	"github.com/opendecree/decree/internal/validation"
 )
@@ -39,28 +39,19 @@ func TestMemoryBackend_Integration(t *testing.T) {
 	require.NoError(t, err)
 
 	// Wire in-memory stores.
-	memConfig := config.NewMemoryStore()
-	memSchema := schema.NewMemoryStore()
+	mem := memstore.New()
 	memPubSub := pubsub.NewMemoryPubSub()
 
-	// Validator needs tenant/schema data from the schema store.
-	validatorStore := &validation.SchemaStoreAdapter{
-		GetTenantByIDFn: memSchema.GetTenantByID,
-		GetSchemaVersionFn: func(ctx context.Context, schemaID string, version int32) (domain.SchemaVersion, error) {
-			return memSchema.GetSchemaVersion(ctx, schema.GetSchemaVersionParams{SchemaID: schemaID, Version: version})
-		},
-		GetSchemaFieldsFn: memSchema.GetSchemaFields,
-	}
-	validatorFactory := validation.NewValidatorFactory(validatorStore)
+	validatorFactory := validation.NewValidatorFactory(mem.ValidationStore())
 
-	schemaSvc := schema.NewService(memSchema,
+	schemaSvc := schema.NewService(mem.Schema,
 		schema.WithLogger(slog.Default()),
 		schema.WithMetrics(telemetry.NewSchemaMetrics(telemetry.Config{})),
 		schema.WithValidators(validatorFactory),
 	)
 	pb.RegisterSchemaServiceServer(srv.GRPCServer(), schemaSvc)
 
-	configSvc := config.NewService(memConfig, cache.NewMemoryCache(context.Background(), 0), memPubSub, memPubSub,
+	configSvc := config.NewService(mem.Config, cache.NewMemoryCache(context.Background(), 0), memPubSub, memPubSub,
 		config.WithLogger(slog.Default()),
 		config.WithCacheMetrics(telemetry.NewCacheMetrics(telemetry.Config{})),
 		config.WithMetrics(telemetry.NewConfigMetrics(telemetry.Config{})),
@@ -68,7 +59,7 @@ func TestMemoryBackend_Integration(t *testing.T) {
 	)
 	pb.RegisterConfigServiceServer(srv.GRPCServer(), configSvc)
 
-	auditSvc := audit.NewService(audit.NewMemoryStore(), slog.Default(), nil)
+	auditSvc := audit.NewService(mem.Audit, slog.Default(), nil)
 	pb.RegisterAuditServiceServer(srv.GRPCServer(), auditSvc)
 
 	// Start server.
@@ -108,23 +99,6 @@ func TestMemoryBackend_Integration(t *testing.T) {
 	})
 	require.NoError(t, err)
 	tenantID := tenantResp.Tenant.Id
-
-	// Seed memConfig with tenant and schema data so getSensitiveFieldSet can
-	// resolve tenant→schema info. In production a single Postgres DB serves
-	// both; separate in-memory stores require explicit bridging.
-	{
-		tenant2, err2 := memSchema.GetTenantByID(ctx, tenantID)
-		require.NoError(t, err2)
-		memConfig.SetTenant(tenant2)
-
-		sv2, err2 := memSchema.GetSchemaVersion(ctx, schema.GetSchemaVersionParams{SchemaID: schemaID, Version: 1})
-		require.NoError(t, err2)
-		memConfig.SetSchemaVersion(sv2)
-
-		fields2, err2 := memSchema.GetSchemaFields(ctx, sv2.ID)
-		require.NoError(t, err2)
-		memConfig.SetSchemaFields(sv2.ID, fields2)
-	}
 
 	// 4. Set config values (exercises BulkSetConfigValues + BulkInsertAuditWriteLog).
 	_, err = configClient.SetFields(authCtx, &pb.SetFieldsRequest{

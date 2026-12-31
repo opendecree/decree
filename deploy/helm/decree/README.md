@@ -7,7 +7,8 @@ Deploy OpenDecree to Kubernetes.
 ```bash
 # In-memory mode (no external deps)
 helm install decree deploy/helm/decree \
-  --set config.storageBackend=memory
+  --set config.storageBackend=memory \
+  --set tls.insecure=true
 
 # With PostgreSQL and Redis
 helm install decree deploy/helm/decree \

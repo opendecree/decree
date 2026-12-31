@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/opendecree/decree/internal/audit"
 	"github.com/opendecree/decree/internal/pagination"
 	"github.com/opendecree/decree/internal/storage/domain"
 )
@@ -16,7 +17,12 @@ import (
 // MemoryStore implements Store using in-memory maps.
 // Suitable for testing and development.
 type MemoryStore struct {
-	mu sync.RWMutex
+	txMu sync.Mutex // held for a whole transaction, so that none overwrites another
+	mu   sync.RWMutex
+
+	auditStore *audit.MemoryStore // optional, see WithMemoryAuditStore
+	seedConfig configSeeder       // optional, see WithMemoryConfigSeeder
+	seeds      []SeedTenantConfigParams
 
 	schemas        map[string]domain.Schema            // id → Schema
 	schemaVersions map[string]domain.SchemaVersion     // id → SchemaVersion
@@ -28,9 +34,27 @@ type MemoryStore struct {
 	auditLog       []domain.AuditWriteLog
 }
 
+type configSeeder func(ctx context.Context, arg SeedTenantConfigParams) error
+
+// MemoryOption configures a MemoryStore.
+type MemoryOption func(*MemoryStore)
+
+// WithMemoryAuditStore sends audit entries to a, where the audit service can
+// read them. By default the store keeps them to itself.
+func WithMemoryAuditStore(a *audit.MemoryStore) MemoryOption {
+	return func(m *MemoryStore) { m.auditStore = a }
+}
+
+// WithMemoryConfigSeeder hands the default config of new tenants to fn, which
+// must write it where the config service can read it. By default the store keeps
+// it to itself.
+func WithMemoryConfigSeeder(fn func(ctx context.Context, arg SeedTenantConfigParams) error) MemoryOption {
+	return func(m *MemoryStore) { m.seedConfig = fn }
+}
+
 // NewMemoryStore creates a new in-memory schema store.
-func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{
+func NewMemoryStore(opts ...MemoryOption) *MemoryStore {
+	m := &MemoryStore{
 		schemas:        make(map[string]domain.Schema),
 		schemaVersions: make(map[string]domain.SchemaVersion),
 		schemaFields:   make(map[string][]domain.SchemaField),
@@ -39,9 +63,16 @@ func NewMemoryStore() *MemoryStore {
 		configVersions: make(map[string]domain.ConfigVersion),
 		configValues:   make(map[string][]domain.ConfigValue),
 	}
+	for _, o := range opts {
+		o(m)
+	}
+	return m
 }
 
-func (m *MemoryStore) RunInTx(_ context.Context, fn func(Store) error) error {
+func (m *MemoryStore) RunInTx(ctx context.Context, fn func(Store) error) error {
+	m.txMu.Lock()
+	defer m.txMu.Unlock()
+
 	// Clone current state into a temporary store.
 	m.mu.Lock()
 	tmp := m.clone()
@@ -50,11 +81,45 @@ func (m *MemoryStore) RunInTx(_ context.Context, fn func(Store) error) error {
 	if err := fn(tmp); err != nil {
 		return err // discard tmp — rollback
 	}
+	if err := m.forward(ctx, tmp); err != nil {
+		return err
+	}
 
 	// Commit: atomically swap tmp's state into m.
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.mergeFrom(tmp)
+	return nil
+}
+
+// forward passes a transaction's config seeds and audit entries on to the
+// connected stores. It runs only when the transaction is about to commit.
+func (m *MemoryStore) forward(ctx context.Context, tx *MemoryStore) error {
+	if m.seedConfig != nil {
+		for _, seed := range tx.seeds {
+			if err := m.seedConfig(ctx, seed); err != nil {
+				return err
+			}
+		}
+	}
+	tx.seeds = nil
+	if m.auditStore != nil {
+		for _, e := range tx.auditLog {
+			if err := m.auditStore.InsertAuditWriteLog(ctx, audit.InsertAuditWriteLogParams{
+				TenantID:   e.TenantID,
+				Actor:      e.Actor,
+				Action:     e.Action,
+				ObjectKind: e.ObjectKind,
+				FieldPath:  e.FieldPath,
+				OldValue:   e.OldValue,
+				NewValue:   e.NewValue,
+				Metadata:   e.Metadata,
+			}); err != nil {
+				return err
+			}
+		}
+		tx.auditLog = nil
+	}
 	return nil
 }
 
@@ -626,6 +691,7 @@ func (m *MemoryStore) SeedTenantConfig(_ context.Context, arg SeedTenantConfigPa
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	m.seeds = append(m.seeds, arg)
 	cvID := m.nextID()
 	desc := "Initial config from schema defaults"
 	m.configVersions[cvID] = domain.ConfigVersion{

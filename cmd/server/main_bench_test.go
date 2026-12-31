@@ -15,10 +15,10 @@ import (
 	"github.com/opendecree/decree/internal/auth"
 	"github.com/opendecree/decree/internal/cache"
 	"github.com/opendecree/decree/internal/config"
+	"github.com/opendecree/decree/internal/memstore"
 	"github.com/opendecree/decree/internal/pubsub"
 	"github.com/opendecree/decree/internal/schema"
 	"github.com/opendecree/decree/internal/server"
-	"github.com/opendecree/decree/internal/storage/domain"
 	"github.com/opendecree/decree/internal/telemetry"
 	"github.com/opendecree/decree/internal/validation"
 )
@@ -33,17 +33,9 @@ func BenchmarkServerColdStart(b *testing.B) {
 
 	for b.Loop() {
 		// --- Initialize in-memory stores (mirrors run() memory-backend path) ---
-		memConfig := config.NewMemoryStore()
-		memSchema := schema.NewMemoryStore()
+		mem := memstore.New()
 		memPubSub := pubsub.NewMemoryPubSub()
-		validatorStore := &validation.SchemaStoreAdapter{
-			GetTenantByIDFn: memSchema.GetTenantByID,
-			GetSchemaVersionFn: func(ctx context.Context, schemaID string, version int32) (domain.SchemaVersion, error) {
-				return memSchema.GetSchemaVersion(ctx, schema.GetSchemaVersionParams{SchemaID: schemaID, Version: version})
-			},
-			GetSchemaFieldsFn: memSchema.GetSchemaFields,
-		}
-		validatorFactory := validation.NewValidatorFactory(validatorStore)
+		validatorFactory := validation.NewValidatorFactory(mem.ValidationStore())
 		nullLog := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 		// --- Create gRPC server (binds port) ---
@@ -58,19 +50,19 @@ func BenchmarkServerColdStart(b *testing.B) {
 		addr := srv.Addr().String()
 
 		// --- Register services ---
-		pb.RegisterSchemaServiceServer(srv.GRPCServer(), schema.NewService(memSchema,
+		pb.RegisterSchemaServiceServer(srv.GRPCServer(), schema.NewService(mem.Schema,
 			schema.WithLogger(nullLog),
 			schema.WithMetrics(telemetry.NewSchemaMetrics(noopCfg)),
 			schema.WithValidators(validatorFactory),
 		))
-		configSvc := config.NewService(memConfig, cache.NewMemoryCache(context.Background(), 0), memPubSub, memPubSub,
+		configSvc := config.NewService(mem.Config, cache.NewMemoryCache(context.Background(), 0), memPubSub, memPubSub,
 			config.WithLogger(nullLog),
 			config.WithCacheMetrics(telemetry.NewCacheMetrics(noopCfg)),
 			config.WithMetrics(telemetry.NewConfigMetrics(noopCfg)),
 			config.WithValidators(validatorFactory),
 		)
 		pb.RegisterConfigServiceServer(srv.GRPCServer(), configSvc)
-		pb.RegisterAuditServiceServer(srv.GRPCServer(), audit.NewService(audit.NewMemoryStore(), nullLog, nil))
+		pb.RegisterAuditServiceServer(srv.GRPCServer(), audit.NewService(mem.Audit, nullLog, nil))
 		srv.SetServiceHealthy("centralconfig.v1.SchemaService")
 		srv.SetServiceHealthy("centralconfig.v1.ConfigService")
 		srv.SetServiceHealthy("centralconfig.v1.AuditService")
