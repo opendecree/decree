@@ -104,4 +104,3 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20261214173527-5f09e1c32006 // indirect
 )
 
-replace github.com/opendecree/decree/api => ./api

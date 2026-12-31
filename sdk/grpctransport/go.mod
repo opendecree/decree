@@ -21,12 +21,7 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260803160001-6ac0973c030d // indirect
 )
 
-replace github.com/opendecree/decree/api => ../../api
 
-replace github.com/opendecree/decree/sdk/retry => ../retry
 
-replace github.com/opendecree/decree/sdk/configclient => ../configclient
 
-replace github.com/opendecree/decree/sdk/adminclient => ../adminclient
 
-replace github.com/opendecree/decree/sdk/configwatcher => ../configwatcher
