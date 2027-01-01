@@ -72,7 +72,7 @@ Repo: [decree-python](https://github.com/opendecree/decree-python)
 
 Runtime deps are: `grpcio`, `protobuf`, `googleapis-common-protos`, `packaging`. That is the
 complete list.
-OpenTelemetry instrumentation is an optional extra (`pip install opendecree[otel]`).
+OpenTelemetry instrumentation is an optional extra (`pip install "opendecree[otel]>=0.4.0a2"`).
 
 Do not add runtime dependencies. If a feature genuinely requires one, open a discussion first.
 
