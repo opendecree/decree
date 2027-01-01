@@ -8,7 +8,7 @@ Allow users to see SDK operations (get, set, watch) in their application traces.
 
 ### Python SDK (`decree-python`)
 
-Optional extra: `pip install opendecree[otel]`. Constructor flag `otel=True` wires gRPC OTel interceptor. Works for sync, async, and watcher streams.
+Optional extra: `pip install "opendecree[otel]>=0.4.0a2"`. Constructor flag `otel=True` wires the gRPC OTel interceptors. Works for sync and async clients. The long-lived `Subscribe` stream behind the watchers is not traced: the upstream interceptors wrap it in a way that breaks cancellation.
 
 ### Go SDKs (`decree`)
 
